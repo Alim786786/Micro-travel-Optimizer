@@ -1,5 +1,5 @@
 import { Constraint, Stop, Leg, Plan, StopRef } from '../schema'
-import { PreferenceWeights } from '../../types/planner.d.ts'
+import type { PreferenceWeights } from '../../types/planner.d.ts'
 import { addMinutes, formatTime, parseTime } from '../schema'
 import { applyPersonalization } from '../scoring'
 
@@ -46,19 +46,22 @@ export function greedyOptimize(context: OptimizationContext): Plan {
     let bestMode: 'transit' | 'drive' | 'walk' = 'drive'
     let bestArrivalTime = 0
     
+    const onlyFinalLeft = stops.every(stop => visited.has(stop.name) || stop.is_final)
+    
     for (const stop of stops) {
       if (visited.has(stop.name)) continue
+      if (stop.is_final && !onlyFinalLeft) continue
       
       const stopKey = `${stop.lat},${stop.lon}`
       const currentKey = currentLocation ? `${currentLocation.lat},${currentLocation.lon}` : 'origin'
       
       // Try each available mode
-      const modes = stop.by ? [stop.by] : ['transit', 'drive', 'walk']
+      const modes = stop.by ? [stop.by] : ['transit', 'drive', 'walk'] as const
       
       for (const mode of modes) {
-        const travelTime = travelMatrix.get(currentKey)?.get(stopKey)?.get(mode) || 0
+        const travelTime = travelMatrix.get(currentKey)?.get(stopKey)?.get(mode)
         
-        if (travelTime === 0) continue
+        if (travelTime === undefined) continue
         
         const arrivalTime = currentTime + travelTime
         const baseScore = calculateStopScore(
@@ -104,9 +107,19 @@ export function greedyOptimize(context: OptimizationContext): Plan {
     legs.push(leg)
     visited.add(bestNextStop.name)
     
+    // Arriving early means waiting until the window opens before service starts
+    let serviceStart = bestArrivalTime
+    if (bestNextStop.arrive_window) {
+      const [windowStart, windowEnd] = bestNextStop.arrive_window
+      serviceStart = Math.max(bestArrivalTime, parseTime(windowStart))
+      if (bestArrivalTime > parseTime(windowEnd)) {
+        feasibilityNotes.push(`Arrives at ${bestNextStop.name} at ${formatTime(bestArrivalTime)}, after its window closes at ${windowEnd}`)
+      }
+    }
+    
     // Update current state
     currentStop = bestNextStop
-    currentTime = bestArrivalTime + (bestNextStop.service_min || 10)
+    currentTime = serviceStart + (bestNextStop.service_min ?? 10)
     currentLocation = { lat: bestNextStop.lat || 0, lon: bestNextStop.lon || 0 }
   }
   
@@ -151,9 +164,9 @@ function calculateStopScore(
     }
   }
   
-  // Priority penalty (lower priority = higher penalty)
+  // Priority penalty: 1 is most important, so 2 and 3 are deferred
   if (stop.priority) {
-    score += (4 - stop.priority) * 10
+    score += (stop.priority - 1) * 10
   }
   
   // Mode preference penalties

@@ -13,6 +13,7 @@ export const Stop = StopRef.extend({
   arrive_window: z.tuple([z.string(), z.string()]).nullable().optional(),
   service_min: z.number().nullable().optional(),
   priority: z.number().min(1).max(3).nullable().optional(),
+  is_final: z.boolean().nullable().optional(), // must be the last stop visited (e.g. home)
 })
 
 export const Preferences = z.object({

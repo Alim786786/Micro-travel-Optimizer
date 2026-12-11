@@ -128,19 +128,54 @@ A sophisticated full-stack web application that combines **natural language proc
 6. **Open your browser**
    Navigate to [http://localhost:3000](http://localhost:3000)
 
-## 📖 Usage Examples
+## 🎬 Demo
 
-### Example Input
+These demos work with no API keys. Start the app with `npm run dev`, open [http://localhost:3000](http://localhost:3000), paste the text into the chat box, parse it, then click **Plan My Day**.
+
+### Demo 1: The optimizer reorders your day
+
 ```
 I leave from 285 Yonge St at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 6.
 ```
 
-### Generated Output
-- **Optimized Route**: Multi-stop itinerary with precise timing
-- **Transportation Modes**: Automatic mode selection based on preferences
-- **Alternative Options**: Faster (driving-focused) and cheaper (transit-focused) routes
-- **Interactive Map**: Visual representation with markers and route lines
-- **Feasibility Analysis**: Automatic detection of scheduling conflicts
+Expected plan:
+
+| Leg | Mode | Depart | Arrive |
+|-----|------|--------|--------|
+| 285 Yonge St → No Frills | Drive | 14:40 | 14:43 |
+| No Frills → Jarvis Collegiate | Drive | 15:03 | 15:06 |
+| Jarvis Collegiate → Home near Donlands | Drive | 15:35 | 15:44 |
+
+What to point out:
+- **Time parsing:** The stops editor shows the pickup window as 15:15–15:25 and the deadline as 18:00, even though the text never says "pm" for those times.
+- **Reordering:** The text says "pick up my sister, *then* No Frills", but the plan visits No Frills first. Arriving at the school early would mean waiting, so the optimizer uses that slack for groceries and still makes the pickup window.
+- **Fixed final stop:** Home is always the last stop, and the plan finishes well before the 18:00 deadline.
+
+### Demo 2: It catches an impossible schedule
+
+The same text with the deadline changed to "by 3":
+
+```
+I leave from 285 Yonge St at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 3.
+```
+
+"By 3" is read as 15:00, and the plan shows the warning *"Cannot meet end time of 15:00"*. The planner checks whether a schedule works, not just which order to visit stops in.
+
+### Demo 3: The test suite
+
+```bash
+npx vitest run lib/__tests__
+```
+
+22 tests cover time parsing, the straight-line travel-time estimates, the optimizer, and both demos above end to end.
+
+### Demo tips
+
+- **Stick to known places.** Without a Mapbox key, the app uses a built-in list of Toronto locations: Yonge, Jarvis, No Frills, Loblaws, Metro, Donlands, Danforth, Bloor, and "home". Any other place is placed downtown, so its map position and travel times will be wrong.
+- **Stick to the supported phrasing.** The text parser understands patterns like "from X at …", "pick up … at X around …", "then X for …", and "home near X by …".
+- **Travel times are estimates.** They come from straight-line distance, with 30% added because real routes are longer and 5 minutes added for transit waits.
+- **Mode preferences aren't applied yet.** "Prefer subway" is parsed but not yet used by the optimizer, so the main plan picks driving.
+- **Stop durations aren't parsed yet.** Every stop defaults to 20 minutes, regardless of "for 20 minutes" in the text.
 
 ## 🏗️ System Architecture & Design Patterns
 

@@ -28,3 +28,7 @@ body {
     text-wrap: balance;
   }
 }
+
+.app-title {
+  color: red;
+}

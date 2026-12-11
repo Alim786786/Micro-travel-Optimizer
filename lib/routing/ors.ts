@@ -1,4 +1,4 @@
-import { RoutingProvider, GeocodeResult, TravelTimeResult } from '../../types/planner.d.ts'
+import type { RoutingProvider, GeocodeResult, TravelTimeResult } from '../../types/planner.d.ts'
 
 export class OpenRouteServiceProvider implements RoutingProvider {
   private apiKey: string

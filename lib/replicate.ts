@@ -1,8 +1,56 @@
 import Replicate from 'replicate'
+import { formatTime, parseTime } from './schema'
 
 const replicate = new Replicate({
   auth: process.env.REPLICATE_API_TOKEN,
 })
+
+// Matches "6", "6:30", "6pm", "6:30 p.m."; groups are hours, minutes, a|p
+const TIME = String.raw`(\d{1,2})(?::(\d{2}))?(?!\d)\s*(?:([ap])\.?m\b\.?)?`
+
+/**
+ * Convert a matched time to "HH:MM". When no am/pm is given, the hour is
+ * assumed to be the next occurrence after `after` ("leave at 2:40 pm ... by 6"
+ * means 18:00).
+ */
+function toClockTime(match: RegExpMatchArray, after: string | null): string | null {
+  let hours = parseInt(match[1])
+  const minutes = match[2] ? parseInt(match[2]) : 0
+  const period = match[3]?.toLowerCase()
+  if (hours > 23 || minutes > 59) return null
+
+  if (period) {
+    if (hours > 12) return null
+    if (period === 'p' && hours !== 12) hours += 12
+    if (period === 'a' && hours === 12) hours = 0
+  } else if (hours < 12 && after && hours * 60 + minutes <= parseTime(after)) {
+    hours += 12
+  }
+
+  return formatTime(hours * 60 + minutes)
+}
+
+/** Extract the final "by <time>" deadline, e.g. "by 6", "by 6pm", "by 6:30 p.m.". */
+export function parseEndTime(text: string, startAfter: string | null): string | null {
+  const matches = [...text.matchAll(new RegExp(String.raw`\bby\s+${TIME}`, 'gi'))]
+  const match = matches[matches.length - 1]
+  return match ? toClockTime(match, startAfter) : null
+}
+
+/**
+ * Extract an arrival window from the clause describing a stop, e.g.
+ * "around 3:15 (not later than 3:25)" -> ["15:15", "15:25"] after a 2:40 pm start.
+ * A single time gets a 15-minute window.
+ */
+export function parseArriveWindow(clause: string, startAfter: string | null): [string, string] | null {
+  const startMatch = clause.match(new RegExp(String.raw`\b(?:at|around)\s+${TIME}`, 'i'))
+  const start = startMatch ? toClockTime(startMatch, startAfter) : null
+  if (!start) return null
+
+  const endMatch = clause.match(new RegExp(String.raw`\b(?:not\s+later\s+than|by|before)\s+${TIME}`, 'i'))
+  const end = endMatch ? toClockTime(endMatch, start) : null
+  return [start, end ?? formatTime(parseTime(start) + 15)]
+}
 
 export async function parseConstraints(text: string): Promise<any> {
   // Fallback parser for when Replicate is not available
@@ -46,12 +94,7 @@ export async function parseConstraints(text: string): Promise<any> {
     constraints.start_after = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`
   }
 
-  // Extract end time
-  const endMatch = text.match(/by\s+(\d{1,2})/i)
-  if (endMatch) {
-    const endHour = parseInt(endMatch[1])
-    constraints.must_end_by = `${endHour.toString().padStart(2, '0')}:00`
-  }
+  constraints.must_end_by = parseEndTime(text, constraints.start_after)
 
   // Extract origin
   const originMatch = text.match(/from\s+([^,]+?)(?:\s+at|\s+around|$)/i)
@@ -70,76 +113,21 @@ export async function parseConstraints(text: string): Promise<any> {
 
   stopMatches.forEach((match, index) => {
     const stopName = match[1].trim()
-    if (stopName && !stopName.includes('home') && !stopName.includes('Donlands')) {
+    if (stopName && !/\bhome\b/i.test(stopName)) {
       const stop: any = {
         name: stopName,
         service_min: 20, // Default service time
         priority: 2 as 2
       }
 
-      // Check if there's a time associated with this stop
-      const timeMatch = text.match(new RegExp(`${stopName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*?(\\d{1,2}):(\\d{2})\\s*(am|pm)`, 'i'))
-      if (timeMatch) {
-        let hours = parseInt(timeMatch[1])
-        const minutes = parseInt(timeMatch[2])
-        const period = timeMatch[3].toLowerCase()
-        
-        if (period === 'pm' && hours !== 12) hours += 12
-        if (period === 'am' && hours === 12) hours = 0
-        
-        const timeStr = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`
-        
-        // Look for "not later than" or "by" time constraints
-        const notLaterMatch = text.match(new RegExp(`${stopName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*?not\\s+later\\s+than\\s+(\\d{1,2}):(\\d{2})\\s*(am|pm)`, 'i'))
-        if (notLaterMatch) {
-          let endHours = parseInt(notLaterMatch[1])
-          const endMinutes = parseInt(notLaterMatch[2])
-          const endPeriod = notLaterMatch[3].toLowerCase()
-          
-          if (endPeriod === 'pm' && endHours !== 12) endHours += 12
-          if (endPeriod === 'am' && endHours === 12) endHours = 0
-          
-          const endTimeStr = `${endHours.toString().padStart(2, '0')}:${endMinutes.toString().padStart(2, '0')}`
-          stop.arrive_window = [timeStr, endTimeStr]
-        } else {
-          // Just a single time, create a 15-minute window
-          const endTime = new Date()
-          endTime.setHours(hours, minutes + 15, 0, 0)
-          const endTimeStr = `${endTime.getHours().toString().padStart(2, '0')}:${endTime.getMinutes().toString().padStart(2, '0')}`
-          stop.arrive_window = [timeStr, endTimeStr]
-        }
+      // The clause describing this stop runs from its name to the next comma
+      const clause = text.slice(match.index! + match[0].indexOf(stopName) + stopName.length).split(',')[0]
+      const arriveWindow = parseArriveWindow(clause, constraints.start_after)
+      if (arriveWindow) {
+        stop.arrive_window = arriveWindow
       }
 
       constraints.stops.push(stop)
-    }
-  })
-
-  // Also extract times from the original text and try to match them to stops
-  const allTimeMatches = [...text.matchAll(/(\d{1,2}):(\d{2})\s*(am|pm)/gi)]
-  allTimeMatches.forEach((timeMatch, index) => {
-    let hours = parseInt(timeMatch[1])
-    const minutes = parseInt(timeMatch[2])
-    const period = timeMatch[3].toLowerCase()
-    
-    if (period === 'pm' && hours !== 12) hours += 12
-    if (period === 'am' && hours === 12) hours = 0
-    
-    const timeStr = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`
-    
-    // Try to find a stop that doesn't have a time yet and is near this time in the text
-    const timeIndex = text.indexOf(timeMatch[0])
-    const nearbyStops = constraints.stops.filter((stop: any) => 
-      !stop.arrive_window && 
-      Math.abs(text.indexOf(stop.name) - timeIndex) < 100
-    )
-    
-    if (nearbyStops.length > 0) {
-      const stop = nearbyStops[0]
-      // Create a 15-minute window
-      const endTime = new Date()
-      endTime.setHours(hours, minutes + 15, 0, 0)
-      const endTimeStr = `${endTime.getHours().toString().padStart(2, '0')}:${endTime.getMinutes().toString().padStart(2, '0')}`
-      stop.arrive_window = [timeStr, endTimeStr]
     }
   })
 
@@ -149,7 +137,8 @@ export async function parseConstraints(text: string): Promise<any> {
     constraints.stops.push({
       name: `Home near ${homeMatch[1]}`,
       service_min: 0,
-      priority: 1 as 1
+      priority: 1 as 1,
+      is_final: true
     })
   }
 

@@ -1,8 +1,8 @@
-import { RoutingProvider, GeocodeResult, TravelTimeResult } from '../../types/planner.d.ts'
+import type { RoutingProvider, GeocodeResult, TravelTimeResult } from '../../types/planner.d.ts'
 import { OpenRouteServiceProvider } from './ors'
 import { MapboxProvider } from './mapbox'
 
-export { RoutingProvider, GeocodeResult, TravelTimeResult }
+export type { RoutingProvider, GeocodeResult, TravelTimeResult }
 
 export function createRoutingProvider(): RoutingProvider {
   const provider = process.env.ROUTING_PROVIDER || 'ors'
