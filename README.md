@@ -17,7 +17,7 @@ Describe a day with several stops, and get an order for them and a way to travel
 
 ### 🗺️ **Sophisticated Route Optimization Engine**
 - **Multi-Modal Transportation**: Seamlessly integrates driving, transit, and walking modes
-- **Real TTC Journeys**: Uses the published timetable, with the TTC's live predictions for rides in about the next half hour
+- **Real TTC Journeys**: Uses the published timetable, with the TTC's live predictions for rides in about the next half hour, and its service alerts
 - **Greedy + 2-Opt**: Builds an order of stops, then improves it by reversing parts and timing the rest of the day again
 - **Place Lookup**: Matches TTC stations and intersections first, then searches OpenStreetMap; a place it can't find is left out with a note
 
@@ -146,18 +146,19 @@ For `/api/transit/route`:
 
 - `departAt` is local time in Toronto, and must be within the imported timetable's dates.
 - Each result is either the fastest journey or a slower one with fewer transfers. Short trips can also return walking the whole way.
-- `timing` says whether a ride's departure is `live` or `scheduled`, and `delayMinutes` how late it is. Journeys have at most 5 rides, with up to 800 m of walking (in a straight line) at each end.
+- `timing` says whether a ride's departure is `live` or `scheduled`, and `delayMinutes` how late it is. `alerts` are the TTC's service alerts for that ride. Journeys have at most 5 rides, with up to 800 m of walking (in a straight line) at each end.
 - The list is empty when there is no journey within 12 hours.
 
 ### Live times
 
-While the worker runs, it reads the TTC's live predictions every 20 seconds and needs no API key. `docker compose up` and Aspire start it; on its own it is `docker compose up -d worker`. It needs an imported timetable.
+While the worker runs, it reads the TTC's live predictions every 20 seconds and its service alerts every minute. It needs no API key. `docker compose up` and Aspire start it; on its own it is `docker compose up -d worker`. It needs an imported timetable.
 
 - **How far ahead:** the TTC predicts about 30 minutes ahead, and about 15 for the subway. Later rides use scheduled times.
 - **On the plan:** a ride is labelled "Live · 3 min late" when the time you board is a current prediction. "About 3 min late" means that the trip is late, but has no prediction for your stop yet.
 - **Without live data** for 3 minutes, plans go back to scheduled times. If a ride leaves soon, a note says so.
 - **To check it:** `/api/realtime/status` shows how old the data is, whether it is in use, and how many trips have live times.
-- **Not included:** closures, detours, service alerts and extra trips. A ride can be labelled live even if its line is partly closed, so check [ttc.ca](https://www.ttc.ca) for disruptions.
+- **Service alerts:** closures, reduced service and detours are shown with the rides they are about, in the TTC's words. A ride through a closed part of a line is marked "May not run". **The planner doesn't route around it** and doesn't know about shuttle buses.
+- **Not included:** extra trips that aren't in the timetable.
 
 ### Planning several stops
 
@@ -295,7 +296,7 @@ server/src/
 ├── Commute.AppHost          # Aspire: starts the compose database, the API, the worker and the website
 ├── Commute.ServiceDefaults  # Telemetry, health checks and HTTP resilience shared by services
 ├── Commute.Api              # Plan, journey, stops, routes, health and version endpoints
-├── Commute.Worker           # Reads the TTC's live predictions; the import-gtfs and check-realtime commands
+├── Commute.Worker           # Reads the TTC's live feeds; the import-gtfs and check-realtime commands
 ├── Commute.Core             # The planner, the RAPTOR router and its timetable, place names and costs
 └── Commute.Infrastructure   # Database, GTFS import, timetable loading, Nominatim and OpenRouteService
 ```
@@ -457,7 +458,7 @@ All optional.
 ## 📈 Future Roadmap & Enhancements
 
 ### **Planned Technical Improvements** 🚀
-- [ ] **Vehicles and Alerts**: Vehicle positions on the map and TTC service alerts on plans
+- [ ] **Live Map**: Where the buses and streetcars are, and how late each route usually is
 - [ ] **Advanced ML Models**: Neural network implementation for more sophisticated preference learning
 - [ ] **Mobile App**: React Native implementation with offline capabilities
 - [ ] **Service Worker**: Offline functionality with intelligent caching and sync
@@ -473,7 +474,7 @@ All optional.
 ## 🐛 Known Issues
 
 - Geocoding accuracy depends on location name specificity
-- TTC closures, detours and service alerts aren't taken into account
+- Plans warn about TTC closures and detours, but don't avoid them
 - The imported timetable has to be replaced when it ends
 - "Avoid Highways" isn't supported yet; the plan says so when you drive
 - The plan summary is a fixed text, and doesn't take missed deadlines into account

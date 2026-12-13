@@ -2,7 +2,7 @@
 
 Guidance for AI coding sessions working in this repo. Read all of it before changing anything. If what you find in the code contradicts this file, trust the code, fix this file in the same session, and say so in your summary.
 
-Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-13 at the end of phase 5a (live times). File paths under `app/`, `components/` and `lib/` are relative to `web/`.
+Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-13 at the end of phase 5b (vehicles and alerts). File paths under `app/`, `components/` and `lib/` are relative to `web/`.
 
 ---
 
@@ -11,7 +11,7 @@ Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-13 at the end 
 Turn this hackathon prototype ("Micro-Commute Optimizer") into a **real-time, transit-aware, multi-stop trip planner for Toronto**.
 
 - **Frontend:** the existing Next.js 14 + TypeScript app stays as the UI, in `web/`.
-- **Backend (new):** a C# / .NET 10 service under `server/` becomes the core (GTFS import, transit router, planner and live times done):
+- **Backend (new):** a C# / .NET 10 service under `server/` becomes the core (GTFS import, transit router, planner, live times and service alerts done):
   - GTFS static ingestion (TTC) into PostgreSQL + PostGIS
   - a RAPTOR transit router
   - the multi-stop trip optimizer (greedy construction + 2-opt improvement)
@@ -57,8 +57,8 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 - `GET /api/transit/route?fromLat&fromLon&toLat&toLon&departAt`: journeys by transit from the published timetable, as a bare array, fastest first. `departAt` is Toronto local time without an offset. Returns 400 for bad input or a date outside the feed, 503 while no timetable is loaded, and `[]` when there is no journey.
 - The worker's `import-gtfs` command loads a feed into the `gtfs` schema and computes `footpaths` (stop pairs within 400 m). The `check-realtime` command measures how well live IDs match a static feed.
 - `POST /api/plan`: the multi-stop planner, with the contract of section 4. Bad input is a 400; anything that doesn't work out in the plan is a note in a 200. It works without a feed, a database or the internet, with estimates and notes.
-- The worker without a command polls the TTC's live trip predictions and stores the delays. The API applies them to journeys and plans.
-- `GET /api/realtime/status`: per live feed, the age of its data, whether it is in use, and how many trips were live or rejected, and why. Start here when live times look wrong.
+- The worker without a command polls the TTC's live trip predictions, service alerts and vehicle positions. The API applies the delays and alerts to journeys and plans. Nothing reads the vehicle positions and the delay history yet (phase 6).
+- `GET /api/realtime/status`: for each prediction feed and the alerts, the age of the data, whether it is in use, and how many trips were live or rejected, and why. Start here when live times look wrong. It doesn't cover vehicles.
 - The website only calls `POST /api/plan`, through its own `/api/plan`. Parsing and the summary text are still in Next.js.
 
 **How the import works:** everything is one transaction: COPY, reference checks, footpaths, delete the old feed's rows, activate the new feed. Every `gtfs` table has `feed_id` first in its key, and only the active feed (`feeds.is_active`) has rows. There are no foreign keys; the importer checks references. Real merged feed, 2026-12-12: 3,339,833 stop times, 104,068 trips, 100,886 footpaths, in 29–48 s including the download.
@@ -73,11 +73,16 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 
 **How live times work** (`Commute.Core/Transit/Live/`, `Commute.Infrastructure/Realtime/`):
 
-- **Worker:** `LiveFeedPoller` reads the surface and the subway feed every 20 s. `PredictionMatcher` turns predictions into delays per stop, and `LiveSnapshotStore` replaces that feed's rows in the `realtime` schema (`snapshots`, `trip_delays`) in one transaction. There is no history yet (phase 5b). An empty answer is ignored and the last good one stays.
+- **Worker:** `LiveFeedPoller` runs a loop for each `ILiveFeedReader`: surface, subway and vehicles every 20 s, alerts every minute. Add a new feed as another reader. `PredictionMatcher` turns predictions into delays per stop, and `LiveSnapshotStore` replaces that feed's rows in the `realtime` schema (`snapshots`, `trip_delays`) in one transaction. An empty answer is ignored and the last good one stays.
 - **Matching:** by trip ID and stop number, checked against the stop ID. The feeds have no service date, so it is the one that fits best. `PredictionLimits` has the limits for rejecting a trip. Too early or too late is judged on the first prediction only, because buses drift away from the timetable along the route. The reasons are in [docs/data-sources.md](docs/data-sources.md).
 - **Around the predictions:** a late trip stays late after its last prediction, an early one goes back to the timetable. Times never go backwards along a trip. Such a ride is `scheduled` but has a `delay_min`.
 - **API:** `LiveTimetableService` checks the database every 5 s, builds `LiveTimetable` for today and tomorrow, and swaps it in as `LoadedTimetable.Live`. Read `LoadedTimetable` once per request. `LiveTimes` (an `ITripTimes`) keeps delays only for trips that have them.
 - **Freshness:** data older than 3 minutes (`Realtime:MaxAge`) is dropped per feed, even when the database is down, and so is data matched to another GTFS feed. A ride within the next 30 minutes then gets a note.
+- **Alerts:** `AlertFeedReader` drops what doesn't disturb a ride (elevators, surveys) and what is over, and merges repeats. `ServiceAlertService` swaps them in as `LoadedTimetable.Alerts`, and drops them after 30 minutes without an update. Null means unknown, and empty means that there are none.
+- **Which rides an alert is about** (`AlertIndex`): its route, its time, and its stops if it lists any. When the stops are a section of the line, the ride has to pass two of them, because trains still run up to its edge. Each stop stands for its whole station, because the TTC leaves out platforms.
+- **Closed rides:** with a "no service" alert a ride is never `live`, because the TTC predicts trains there too. The planner doesn't avoid it (decided by the user).
+- **Vehicles:** `realtime.vehicle_positions_latest` has the last position of each bus and streetcar, without a stop. They are removed after 15 minutes. The subway has none.
+- **Delay history:** `RealtimeMaintenance` adds a row per route to `realtime.delay_history` every 5 minutes, and keeps 7 days. It is one look at the trips that have left their first stop, not an average over the 5 minutes. On time means from 1 minute early to 5 minutes late.
 
 **How the planner works** (`Commute.Core/Planning/`):
 
@@ -99,7 +104,7 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 2. `/api/plan` passes the request on to the backend's `/api/plan` (2.1). The backend's 400 messages are shown as they are; if it can't be reached, crashes or takes over 60 s, the website shows its own message (502 or 504) and logs the cause.
 3. `/api/explain` returns a fixed template string (`generateFallbackExplanation`). No LLM is involved. It doesn't look at the alternatives, and says the plan finishes by the deadline even when it doesn't.
 4. `MapView` draws only what is in the plan: numbered markers in plan order, TTC rides along their `geometry` in the route's colour, and walking, driving and estimated transit as dashed straight lines. It never looks up a place.
-5. `PlanCard` shows costs, TTC steps, "Live · 3 min late" labels, "Estimated" labels and, for ride services, "Open in Uber". That link is undocumented: `https://m.uber.com/looking` with `pickup` and `drop[0]` as JSON with `latitude` and `longitude`. On 2026-12-13 it worked without an account or client ID, and Uber ignored any name sent with it. The documented `m.uber.com/ul` link lost both places in a desktop browser.
+5. `PlanCard` shows costs, TTC steps, "Live · 3 min late" labels, TTC alerts under the rides they are about, "Estimated" labels and, for ride services, "Open in Uber". That link is undocumented: `https://m.uber.com/looking` with `pickup` and `drop[0]` as JSON with `latitude` and `longitude`. On 2026-12-13 it worked without an account or client ID, and Uber ignored any name sent with it. The documented `m.uber.com/ul` link lost both places in a desktop browser.
 
 ### 2.3 Known bugs and gaps
 
@@ -107,24 +112,26 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 - **Live times reach about 30 minutes ahead** (the subway about 15), because the TTC predicts no further. Later rides are scheduled.
 - **The subway feed's age can't be trusted.** It stamps every answer with the current time, also when nothing changed. Only predictions that lie in the past give old data away.
 - **A trip that disappears from the live feed** goes back to its scheduled times with the next snapshot, even if it was late.
-- **Closures, detours and alerts are ignored** until phase 5b. The TTC also predicts trains for closed sections, so a ride there can be labelled live. Extra trips the TTC adds aren't in the timetable and are only counted.
+- **Closures and detours only give a warning.** The planner still uses closed sections and stops that a detour skips, and knows nothing about shuttle buses. Extra trips the TTC adds aren't in the timetable and are only counted.
+- **Alerts are as good as what the TTC sends.** Most detours name the whole route, so they also show on rides that the detour doesn't touch.
 - **Short-walk preference needs telemetry.** `computeModeWeights` returns neutral weights early when there is no telemetry, before it applies the short-walk preference. The test for it is marked `it.fails` in `model-shortwalk.test.ts`; turn it back into `it` when you fix this.
 - **Logging:** `lib/parser.ts` logs the user's whole text and the parsed stops, places included, to the web server's console. Phase 7 replaces it; remove the logging before any deployment.
 - **Can't be edited on the page:** the start, the start time and the deadline. Change the text and parse it again, which discards edits to the stops.
 - **Vulnerable npm packages:** `npm audit` reports known issues, including a critical one in `next` 14.0.0 (a fix is available within 14.2.x). Not addressed yet; do it before any deployment.
 - **Old token in git history:** early commits contain a `REPLICATE_API_TOKEN`. The user confirmed on 2026-12-12 that it has expired, so history was left as is. Replicate is no longer used.
 
-### 2.4 Test baseline (2026-12-13, end of phase 5a)
+### 2.4 Test baseline (2026-12-13, end of phase 5b)
 
 - **`web/`:** `npx tsc --noEmit` and `npm run lint` are clean, and `next build` works. `npm test`: **73/73 pass**, counting one `it.fails` test that documents the short-walk bug in 2.3. The components have no tests of their own.
-- **In a browser:** headless Chrome against `docker compose`, with no API keys and the real timetable: the README demos, a ride service, a missed deadline, an unknown address, bad input, typing partial times, a dark theme, a 390 px wide screen, and stopping and restarting the API. In phase 5a only the live labels and the note about missing live data were checked, on a wide and a 390 px screen.
-- **`server/`:** `dotnet build` has 0 warnings. **322/322 tests passed**, run in the Linux SDK container because Smart App Control can block them on Windows (see 2.6).
+- **In a browser:** headless Chrome against `docker compose`, with no API keys and the real timetable: the README demos, a ride service, a missed deadline, an unknown address, bad input, typing partial times, a dark theme, a 390 px wide screen, and stopping and restarting the API. In phase 5 only the live labels, the alerts and the note about missing live data were checked, on a wide and a 390 px screen.
+- **`server/`:** `dotnet build` has 0 warnings. **361/361 tests passed**, run in the Linux SDK container because Smart App Control can block them on Windows (see 2.6).
 - **Real TTC feed:** `verify` matched on all 3,464 journeys of 2,000 searches. Of 150 random trips, all 100 transit legs of `/api/plan` were also in `/api/transit/route`, and the lines of their 263 rides ended at most 87 m from the stops.
 - **Live times on the real feeds:** `live` matched on all 3,472 journeys of 2,000 searches. A separate decoder of the raw feeds agreed with all 113 live surface departures and 113 arrivals to the second, and with 22 of 22 subway departures within 61 s (subway snapshots can't be lined up exactly). With the worker stopped, both feeds were dropped after 3 minutes and a plan was the same as without live times.
+- **Alerts, vehicles and history on the real feeds:** a separate script applied the TTC's alerts to 1,682 rides of random journeys, 545 of them with alerts, and agreed on all. The closure of Line 2 from Warden to Kennedy that day was on plans through it in both directions, and not on those to Warden or after it ended. All 1,371 vehicles were the same as in the TTC's text feed. The history had 845 surface trips where a separate count of the raw feed gave 863, before leaving out those too early or late.
 - **Speed:** a plan with 3 stops takes about 12 ms, and one with 10 stops 0.8 s ([docs/performance.md](docs/performance.md)).
-- **Not checked:** OpenRouteService with a real key (tests use made-up answers), and `calendar_dates` exceptions on real data, because the TTC feed has none. Live times were only tried on one Sunday afternoon: not at rush hour, after midnight, or for many hours in a row. Cancelled trips and the clock change are only tested with made-up data, because none were in the feeds.
+- **Not checked:** OpenRouteService with a real key (tests use made-up answers), and `calendar_dates` exceptions on real data, because the TTC feed has none. Live times were only tried on one Sunday afternoon: not at rush hour, after midnight, or for many hours in a row. The clock change is only tested with made-up data. One real cancelled trip was recognised, but no plan with it was checked. The 7-day limit of the history has only been tested with made-up rows.
 - **Aspire** has not been run since phase 2. Then it started the compose database, the API (serving the imported feed) and the website. Smart App Control blocked the worker, and on an earlier run the API too.
-- **The GitHub Actions workflow** passed (both jobs) for phases 1 to 4b. Phase 5a is not pushed.
+- **The GitHub Actions workflow** passed (both jobs) for phases 1 to 4b. Phase 5 is not pushed.
 
 ### 2.5 README accuracy
 
@@ -177,12 +184,12 @@ server/
   src/Commute.AppHost/         .NET Aspire: compose database, API, worker, Next.js app
   src/Commute.ServiceDefaults/ OpenTelemetry, health checks, resilience
   src/Commute.Api/             minimal API endpoint groups; later SignalR hubs
-  src/Commute.Worker/          polls the live feeds; import-gtfs and check-realtime commands
-  src/Commute.Core/            no I/O: Transit/ (timetable, RAPTOR, Live/ for delays), Planning/ (optimizer, costs, notes),
+  src/Commute.Worker/          reads the live feeds; import-gtfs and check-realtime commands
+  src/Commute.Core/            no I/O: Transit/ (timetable, RAPTOR, Live/ for delays and alerts), Planning/ (optimizer, costs, notes),
                                Geocoding/ (TTC names, choosing between places), Contracts/ (JSON of /api/plan)
   src/Commute.Infrastructure/  Persistence/ (EF Core), Gtfs/ (import), Transit/ (load and swap the
                                timetable, shapes), Geocoding/ (Nominatim, cache), Streets/ (OpenRouteService),
-                               Planning/ (registration), Realtime/ (protobuf schema, polling, delays, match check); later LLM clients
+                               Planning/ (registration), Realtime/ (protobuf schema, live feeds, delays, alerts, vehicles, history, match check); later LLM clients
   tests/Commute.Tests/         xUnit v3 unit tests + Testcontainers integration tests
                                (integration tests have the trait Category=Integration)
   benchmarks/Commute.Benchmarks/ BenchmarkDotNet, plus latency, plans, live and verify on the real feed
@@ -222,6 +229,7 @@ Gotchas for the C# DTOs:
 - **Use `ContractJson.Options`** for these types. It leaves out missing values, because most optional zod fields don't accept `null`.
 - `total_minutes` is the sum of the legs' `minutes`, so without time spent or waiting at stops.
 - A ride step has `timing` (`"live"` or `"scheduled"`) and `delay_min`, which is already included in its times. Live means that the **boarding** time is a current prediction. `/api/transit/route` has the same as `timing` and `delayMinutes`.
+- A ride step can have `alerts` (`effect`, `text`, `url`), the worst first. A `no_service` one is also in `feasibility_notes`. `/api/transit/route` has the same `alerts`, as an empty list when there are none.
 - Legs carry `from`/`to` `StopRef`s with `lat`/`lon`. The backend must always fill these in, because the map depends on them.
 
 Changing the contract:
@@ -267,7 +275,7 @@ Changing the contract:
 ### Commits
 
 - **Small, focused commits**, one logical change each, with a conventional prefix (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`). The build and tests must pass at every commit.
-- **Commit and push only when the user asks.** Don't commit straight to `main`. Phase 1 is on `phase-1-scaffold` (from `heavy-updates`); phase 2 is on `phase-2-gtfs-import`, on top of it; phase 3 is on `phase-3-raptor`, on top of that; phase 4a is on `phase-4a-planner`, on top of that; phase 4b is on `phase-4b-web`, on top of that; phase 5a is on `phase-5a-live-times`, on top of that.
+- **Commit and push only when the user asks.** Don't commit straight to `main`. Phase 1 is on `phase-1-scaffold` (from `heavy-updates`); phase 2 is on `phase-2-gtfs-import`, on top of it; phase 3 is on `phase-3-raptor`, on top of that; phase 4a is on `phase-4a-planner`, on top of that; phase 4b is on `phase-4b-web`, on top of that; phase 5a is on `phase-5a-live-times`, on top of that; phase 5b is on `phase-5b-vehicles-alerts`, on top of that.
 
 ---
 
@@ -342,18 +350,17 @@ Do phases in order. Each phase ends with a green build and tests, an updated sec
 - **Delivered:** polling, matching, delays in journeys and plans, labels on the plan card, the fallback to the timetable, and `/api/realtime/status` (2.1).
 - **Not in it:** trips the TTC adds, which aren't in any timetable.
 
-### Phase 5b: Vehicles and alerts
+### Phase 5b: Vehicles and alerts (done 2026-12-13)
 
-- **Vehicles:** store the latest positions, and remove them after 15 minutes. Their stop IDs are from another feed, so use the trip and the coordinates ([docs/data-sources.md](docs/data-sources.md)).
-- **Alerts:** show service alerts as warnings on the plans they affect, "No service" first. A ride through a closed section isn't labelled live. Leave out escalators, elevators and surveys, and merge repeats.
+- **Delivered:** service alerts on plans and journeys, the latest vehicle positions, and a week of delays per route (2.1).
 - **Decided by the user:** closures only give a warning. The planner doesn't route around them.
-- **Delay history:** per route and 5 minutes, kept for 7 days, written by the worker.
-- **Done when:** a real alert appears on a plan that it affects, and not on others.
+- **Not in it:** showing vehicles or the delay history, which is phase 6. A history of vehicle positions would be about 27 million rows a week, and the statistics of phase 6 don't need it.
 
 ### Phase 6: Live map + analytics
 
+- **Data:** the worker already fills `realtime.vehicle_positions_latest` and `realtime.delay_history` (2.1). Headway and bunching need something new.
 - **Hub:** SignalR `/hubs/live` with groups per route or bounding box. It pushes vehicle positions, active alerts and analytics: delay by route, on-time %, and headway/bunching.
-- **Frontend:** a Leaflet vehicle layer and alert badges on affected plan legs. When a leg's delay exceeds its slack, show a "replan" prompt.
+- **Frontend:** a Leaflet vehicle layer. Alerts are already on the plan card. When a leg's delay exceeds its slack, show a "replan" prompt.
 - **Replay mode:** a dev mode that replays recorded feeds, so the map is demoable offline.
 - **Done when:** the replay drives moving vehicles and live analytics in the UI with no network.
 

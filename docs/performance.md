@@ -7,7 +7,7 @@ How fast the transit router and the planner answer on the real TTC timetable. Me
 - **A query takes about 3.5 ms** (p50), and 95% of them take at most about 7 ms, on one thread. Late evening is no slower than rush hour.
 - **The timetable loads in 5–7 seconds** and takes about 105 MB of memory.
 - **A plan with 3 stops takes about 12 ms, and one with 10 stops 0.8 s.** Looking up new addresses comes on top: at most one per second.
-- **Live times** make searches and plans up to about a fifth slower, and each new snapshot takes about 50 ms to apply.
+- **Live times** usually make a plan 10–25% slower and a single search about 20–30%, but this varies a lot between runs. Each new snapshot takes about 50 ms to apply.
 - **The answers are right:** all 2,000 searches match a search without any of the router's shortcuts.
 
 ## Latency
@@ -64,11 +64,21 @@ One real snapshot of both feeds, with 1,618 delayed trips, on Sunday 2026-12-13 
 | Plan with 10 stops, median | 840 ms | 905 ms | +8% |
 | Plan with 10 stops, p95 | 1,323 ms | 1,610 ms | +22% |
 
+**It varies a lot.** This was the best of four runs that afternoon. The other three had two rounds of plans each:
+
+| Live compared to scheduled | All four runs |
+|---|---|
+| Query, p50 | +17%, +22%, +29%, +76% |
+| Plan with 5 stops, median | −2% to +25% |
+| Plan with 10 stops, median | +8% to +19%, and +50% once |
+
+Other programs were running on the laptop, and the search itself was the same in all of them, so the outliers are probably noise. We haven't found their cause.
+
 The scheduled times are faster than in the tables above. That was another day of the week and another run, so only compare within a row.
 
 **Applying a snapshot** in the API takes 47 ms (median; at most 75 ms, and 305 ms the first time, while .NET compiles the code). It allocates 13 MB, of which 4.5 MB stays in use until the next one. The surface feed has a new one about every 20 s.
 
-The worker keeps its own copy of the timetable and uses about 200 MB; the API about 275 MB.
+The worker keeps its own copy of the timetable and uses about 210 MB; the API about 300 MB, with service alerts.
 
 ## Loading and memory
 
@@ -87,7 +97,7 @@ The worker keeps its own copy of the timetable and uses about 200 MB; the API ab
 
 The `verify` command repeats the 2,000 searches with a much simpler one that rides every trip of three days in each round. All 3,464 journeys had the same arrival times and transfers.
 
-The `live` command does the same for 2,000 trips with the latest live delays. All 3,472 journeys matched, with 2,814 live rides in them.
+The `live` command does the same for 2,000 trips with the latest live delays. All 3,472 journeys matched, with 2,814 live rides in them. Three later runs matched too.
 
 It runs on the loaded timetable, so it checks the search and not the import. Unit tests cover building the timetable, and compare the router with a search that tries everything on thousands of small random networks.
 
@@ -100,6 +110,7 @@ It runs on the loaded timetable, so it checks the search and not the import. Uni
 ## Not measured
 
 - Many different queries at the same time. The feed swap test had 4 clients, but all asked for the same trip.
+- What service alerts add. They are looked up only for the rides of a finished plan, not while searching.
 - Live times at rush hour, when more trips have predictions, and memory over many hours of snapshots.
 
 ## Running it again

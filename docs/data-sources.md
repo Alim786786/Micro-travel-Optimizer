@@ -81,6 +81,22 @@ Measured on 2026-12-13 (Sunday afternoon), while building live times.
 - **Stop numbers don't always start at 1:** 6,693 trips in the merged feed start at 2. Match on the number itself, not on the position in the list.
 - **The site refuses some default `User-Agent`s** with a 403, such as Python's. One that names the program works.
 
+### Things to know about the alerts
+
+We read `https://gtfsrt.ttc.ca/alerts/all?format=binary`. On 2026-12-13 it had 32 alerts, of which 18 were about service.
+
+- **Most aren't about service.** 12 were elevators and escalators (`ACCESSIBILITY_ISSUE`) and 2 were surveys (`NO_EFFECT`).
+- **Subway closures list every station of the closed section**, with route and stop IDs of the merged feed. "Between Warden and Kennedy" includes both ends, where trains may still run.
+- **Platforms can be missing.** That closure left out stop `13865`, where westbound trains leave Kennedy. Use the station (`parent_station`) instead of the stop alone.
+- **Detours only name the route**, and say the rest in text and on a web page.
+- **Repeats:** work on four nights was four alerts with the same text. An announcement of it was a fifth.
+- **Times are in `active_period`**, which the standard has replaced with `impact_period`. Without an end, nobody knows yet.
+
+### Things to know about the vehicle positions
+
+- **1,354 vehicles**, of which 1,092 were on a trip. All had a position, bearing and time, usually less than a minute old.
+- **No subway trains.**
+
 ## Re-running the check
 
 From `server/`. It needs no database, and downloads about 190 MB:
