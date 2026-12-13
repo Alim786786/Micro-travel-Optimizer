@@ -147,7 +147,7 @@ public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<Timetab
         await using var copy = await connection.BeginBinaryExportAsync(
             $"""
             COPY (
-                SELECT trip_id, stop_id, arrival_seconds, departure_seconds, pickup_type, drop_off_type
+                SELECT trip_id, stop_id, arrival_seconds, departure_seconds, pickup_type, drop_off_type, stop_sequence
                 FROM gtfs.stop_times WHERE feed_id = {feedId} ORDER BY trip_id, stop_sequence
             ) TO STDOUT (FORMAT BINARY)
             """,
@@ -162,7 +162,8 @@ public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<Timetab
                 ReadSeconds(copy),
                 ReadSeconds(copy),
                 canBoard: copy.Read<int>(NpgsqlDbType.Integer) != 1,
-                canAlight: copy.Read<int>(NpgsqlDbType.Integer) != 1);
+                canAlight: copy.Read<int>(NpgsqlDbType.Integer) != 1,
+                number: copy.Read<int>(NpgsqlDbType.Integer));
         }
     }
 

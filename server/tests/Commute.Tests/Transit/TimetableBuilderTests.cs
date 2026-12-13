@@ -67,6 +67,25 @@ public sealed class TimetableBuilderTests
         Assert.Equal([3, 7, 11, 15, 20], timetable.Departures.Select(seconds => (seconds - (8 * 3600)) / 60));
     }
 
+    [Fact]
+    public void Finds_stops_by_the_number_the_feed_gives_them()
+    {
+        var builder = new TestNetwork().FarApart("A", "B", "C").AddTrip("usual", "A 08:00, B 08:10, C 08:20").CreateBuilder();
+        builder.AddRoute(new TransitRoute("R", "R", null, Type: 3, Color: null, TextColor: null));
+        builder.AddTrip("from-2", "R", TestNetwork.Daily, headsign: null);
+        builder.AddStopTime("from-2", "A", 0, 0, number: 2);
+        builder.AddStopTime("from-2", "nowhere", 60, 60, number: 3);
+        builder.AddStopTime("from-2", "C", 120, 120, number: 7);
+        var timetable = builder.Build();
+
+        Assert.Equal([-1, 0, 1, 2, -1], Positions("usual", 0, 1, 2, 3, 4));
+        Assert.Equal([-1, -1, 0, -1, -1, 1, -1], Positions("from-2", 0, 1, 2, 3, 4, 7, 8));
+        Assert.Single(timetable.StopNumbers);
+
+        int[] Positions(string trip, params int[] numbers) =>
+            [.. numbers.Select(number => timetable.FindPosition(timetable.TripIndexes[trip], number))];
+    }
+
     [Theory]
     [InlineData("A 08:00")]
     [InlineData("A -, B 08:10")]

@@ -59,6 +59,17 @@ public sealed class Timetable
     /// <summary>Where each trip's stop times start; they are consecutive, one per stop of its pattern.</summary>
     internal int[] TripFirstStopTime { get; init; } = [];
 
+    /// <summary>Per trip, the pattern it belongs to.</summary>
+    internal int[] TripPatterns { get; init; } = [];
+
+    internal Dictionary<string, int> TripIndexes { get; init; } = [];
+
+    /// <summary>
+    /// The feed's stop numbers (stop_sequence), only for trips that aren't numbered 1, 2, 3 and so on. The stops of
+    /// a few thousand TTC trips start at 2.
+    /// </summary>
+    internal Dictionary<int, int[]> StopNumbers { get; init; } = [];
+
     /// <summary>Seconds from the start of the service day, per stop time. Can exceed 86400.</summary>
     internal int[] Arrivals { get; init; } = [];
     internal int[] Departures { get; init; } = [];
@@ -117,6 +128,17 @@ public sealed class Timetable
         }
 
         return points;
+    }
+
+    /// <summary>The position within its pattern of the stop with this number, or -1 if the trip has none.</summary>
+    internal int FindPosition(int trip, int stopNumber)
+    {
+        if (StopNumbers.TryGetValue(trip, out var numbers))
+        {
+            return Math.Max(-1, Array.BinarySearch(numbers, stopNumber));
+        }
+
+        return stopNumber >= 1 && stopNumber <= Patterns[TripPatterns[trip]].StopCount ? stopNumber - 1 : -1;
     }
 
     internal DateOnly ToLocalDate(DateTimeOffset time) =>

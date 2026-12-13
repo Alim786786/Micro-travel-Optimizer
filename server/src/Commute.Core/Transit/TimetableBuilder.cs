@@ -30,10 +30,12 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
     private readonly List<StopUse> _currentUses = [];
     private readonly List<int?> _currentArrivals = [];
     private readonly List<int?> _currentDepartures = [];
+    private readonly List<int> _currentNumbers = [];
+    private int _lastNumber;
 
     /// <summary>
     /// Trips left out because nobody could ride them: fewer than two stops, no time at the first or last stop, or
-    /// times that go backwards.
+    /// times or stop numbers that go backwards.
     /// </summary>
     public int SkippedTrips { get; private set; }
 
@@ -77,7 +79,9 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
     /// </summary>
     /// <param name="arrival">Seconds from the start of the service day. Null is estimated from the stops around it.</param>
     /// <param name="departure"><inheritdoc cref="AddStopTime" path="/param[@name='arrival']"/></param>
-    public void AddStopTime(string tripId, string stopId, int? arrival, int? departure, bool canBoard = true, bool canAlight = true)
+    /// <param name="number">The feed's stop_sequence, which live data refers to. By default one more than the last.</param>
+    public void AddStopTime(
+        string tripId, string stopId, int? arrival, int? departure, bool canBoard = true, bool canAlight = true, int? number = null)
     {
         if (tripId != _currentTrip)
         {
@@ -88,14 +92,17 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
             }
 
             _currentTrip = tripId;
+            _lastNumber = 0;
         }
 
+        _lastNumber = number ?? _lastNumber + 1;
         if (_stopIndexes.TryGetValue(stopId, out var stop))
         {
             _currentStops.Add(stop);
             _currentUses.Add((canBoard ? StopUse.Board : StopUse.None) | (canAlight ? StopUse.Alight : StopUse.None));
             _currentArrivals.Add(arrival ?? departure);
             _currentDepartures.Add(departure ?? arrival);
+            _currentNumbers.Add(_lastNumber);
         }
     }
 
@@ -126,6 +133,8 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
         var stopTimeCount = _groups.Sum(group => group.Key.Stops.Length * group.Value.Count);
         var trips = new TransitTrip[tripCount];
         var tripFirstStopTime = new int[tripCount];
+        var tripPatterns = new int[tripCount];
+        var stopNumbers = new Dictionary<int, int[]>();
         var arrivals = new int[stopTimeCount];
         var departures = new int[stopTimeCount];
         var times = new ScheduledTimes(arrivals, departures, dayOffsets: [0]);
@@ -143,12 +152,22 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
                 tripFirstStopTime[trip] = stopTime;
                 group[i].Arrivals.CopyTo(arrivals, stopTime);
                 group[i].Departures.CopyTo(departures, stopTime);
+                if (group[i].StopNumbers is { } numbers)
+                {
+                    stopNumbers.Add(trip, numbers);
+                }
+
                 stopTime += key.Stops.Length;
                 trip++;
             }
 
             foreach (var ordered in TripOrder.Split(groupTrips, tripFirstStopTime, key.Stops.Length, times, day: 0))
             {
+                foreach (var member in ordered)
+                {
+                    tripPatterns[member] = patterns.Count;
+                }
+
                 patterns.Add(new Pattern(key.Service, patternStops.Count, key.Stops.Length, patternTrips.Count, ordered.Length));
                 patternStops.AddRange(key.Stops);
                 patternStopUses.AddRange(key.Uses);
@@ -177,6 +196,9 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
             PatternTrips = [.. patternTrips],
             Trips = trips,
             TripFirstStopTime = tripFirstStopTime,
+            TripPatterns = tripPatterns,
+            TripIndexes = trips.Index().ToDictionary(item => item.Item.Id, item => item.Index),
+            StopNumbers = stopNumbers,
             Arrivals = arrivals,
             Departures = departures,
             FirstFootpath = firstFootpath,
@@ -219,7 +241,7 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
                 _groups.Add(key, group = []);
             }
 
-            group.Add(new TripTimes(trip, arrivals, departures));
+            group.Add(new TripTimes(trip, arrivals, departures, GetUnusualNumbers()));
         }
         else
         {
@@ -231,14 +253,20 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
         _currentUses.Clear();
         _currentArrivals.Clear();
         _currentDepartures.Clear();
+        _currentNumbers.Clear();
     }
+
+    /// <summary>Null for the usual 1, 2, 3 and so on. Keeping those would take as much memory as the arrivals.</summary>
+    private int[]? GetUnusualNumbers() =>
+        _currentNumbers.Index().All(item => item.Item == item.Index + 1) ? null : [.. _currentNumbers];
 
     private bool TryGetTimes(out int[] arrivals, out int[] departures)
     {
         var count = _currentStops.Count;
         arrivals = new int[count];
         departures = new int[count];
-        if (count < 2 || _currentArrivals[0] is null || _currentArrivals[^1] is null)
+        if (count < 2 || _currentArrivals[0] is null || _currentArrivals[^1] is null
+            || _currentNumbers.Zip(_currentNumbers.Skip(1)).Any(pair => pair.Second <= pair.First))
         {
             return false;
         }
@@ -271,7 +299,7 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
         return true;
     }
 
-    private sealed record TripTimes(TransitTrip Trip, int[] Arrivals, int[] Departures);
+    private sealed record TripTimes(TransitTrip Trip, int[] Arrivals, int[] Departures, int[]? StopNumbers);
 
     private readonly struct PatternKey(int service, int[] stops, StopUse[] uses) : IEquatable<PatternKey>
     {
