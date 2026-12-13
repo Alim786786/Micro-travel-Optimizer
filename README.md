@@ -21,7 +21,7 @@ A sophisticated full-stack web application that combines **natural language proc
 - **Multi-Modal Transportation**: Seamlessly integrates driving, transit, and walking modes
 - **Greedy Algorithm Implementation**: Fast initial route construction with O(n²) complexity
 - **2-Opt Improvement Algorithm**: Advanced local search optimization for superior solutions
-- **Real-time Geocoding**: Multi-provider fallback system (Mapbox + OpenRouteService)
+- **Place Lookup**: Matches a built-in list of Toronto places; unknown places are put downtown
 - **Travel Time Matrix**: Efficient distance calculations with caching for performance
 
 ### 🎯 **Intelligent Planning & Decision Making**
@@ -59,8 +59,9 @@ A sophisticated full-stack web application that combines **natural language proc
 ### **Backend & API Integration**
 - **Next.js API Routes** - Serverless functions with edge runtime optimization
 - **Replicate AI** - Advanced natural language processing and AI model hosting
-- **Mapbox GL JS 2.15** - Professional-grade mapping and geocoding services
-- **OpenRouteService** - Open-source routing calculations with multi-modal support
+- **.NET 10 backend (scaffold)** - ASP.NET Core API, worker and PostGIS database, run with .NET Aspire or Docker Compose; not used by the website yet
+- **OpenStreetMap** - Map tiles, shown with Leaflet
+- **OpenRouteService** - Routing client (`lib/routing/ors.ts`); the planner does not use it yet
 - **Multi-Provider Fallback** - Robust error handling with service redundancy
 
 ### **Advanced Algorithms & Optimization**
@@ -85,52 +86,66 @@ A sophisticated full-stack web application that combines **natural language proc
 - **PostCSS & Autoprefixer** - Modern CSS processing and vendor prefixing
 - **Comprehensive Test Suite** - 6 test files covering all major components
 
-## 🚀 Quick Start
+## 🚀 Running locally
 
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn
-- Mapbox API key (optional, for enhanced geocoding)
+No API keys are needed. The website lives in `web/` and the .NET backend in `server/`.
 
-### Installation
+The backend is a scaffold so far: it has a health check, a version endpoint and an empty PostGIS database. The website doesn't call it yet, so option C is enough to try the planner.
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/yourusername/micro-commute-optimizer.git
-   cd micro-commute-optimizer
-   ```
+### Option A: everything, with .NET Aspire
 
-2. **Install dependencies**
-   ```bash
-   npm install
-   # or
-   npm run install-deps
-   ```
+Needs [Node.js 24](https://nodejs.org), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (10.0.400 or later) and [Docker](https://www.docker.com/products/docker-desktop/), with Docker running.
 
-3. **Environment setup**
-   ```bash
-   npm run setup
-   ```
-   This will create a `.env.local` file with required environment variables.
+```bash
+dotnet run --project server/src/Commute.AppHost
+```
 
-4. **Configure API keys** (optional)
-   ```bash
-   # Add to .env.local
-   MAPBOX_TOKEN=your_mapbox_token_here
-   REPLICATE_API_TOKEN=your_replicate_token_here
-   ```
+This starts PostGIS, the API, the worker and the website, and installs the npm packages. Press Ctrl+C to stop it.
 
-5. **Start development server**
-   ```bash
-   npm run dev
-   ```
+| What | Where |
+|------|-------|
+| Website | [http://localhost:3000](http://localhost:3000) |
+| API | [http://localhost:5154/health](http://localhost:5154/health), [http://localhost:5154/api/version](http://localhost:5154/api/version) |
+| Aspire dashboard (logs, traces) | the `http://localhost:15065/login?t=…` link printed in the terminal |
 
-6. **Open your browser**
-   Navigate to [http://localhost:3000](http://localhost:3000)
+### Option B: everything, with Docker only
+
+```bash
+docker compose up --build
+```
+
+The website is on [http://localhost:3000](http://localhost:3000) and the API on [http://localhost:8080](http://localhost:8080/health). `docker compose down` stops it; add `-v` to delete the database too.
+
+On the first start, the API logs one failed query on `__EFMigrationsHistory`. That's EF Core finding an empty database before it applies the migrations.
+
+Both options use port 3000, so run one at a time.
+
+### Option C: just the website
+
+Needs only Node.js 24.
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+### Tests
+
+```bash
+# Website
+cd web
+npm test              # run once
+npm run test:watch    # re-run on changes
+
+# Backend (run from server/, with Docker running: the integration tests start their own PostGIS)
+cd server
+dotnet test
+```
 
 ## 🎬 Demo
 
-These demos work with no API keys. Start the app with `npm run dev`, open [http://localhost:3000](http://localhost:3000), paste the text into the chat box, parse it, then click **Plan My Day**.
+These demos work with no API keys. Start the app (see [Running locally](#-running-locally)), open [http://localhost:3000](http://localhost:3000), paste the text into the chat box, parse it, then click **Plan My Day**.
 
 ### Demo 1: The optimizer reorders your day
 
@@ -164,6 +179,7 @@ I leave from 285 Yonge St at 2:40 pm, pick up my sister at Jarvis Collegiate aro
 ### Demo 3: The test suite
 
 ```bash
+cd web
 npx vitest run lib/__tests__
 ```
 
@@ -171,7 +187,7 @@ npx vitest run lib/__tests__
 
 ### Demo tips
 
-- **Stick to known places.** Without a Mapbox key, the app uses a built-in list of Toronto locations: Yonge, Jarvis, No Frills, Loblaws, Metro, Donlands, Danforth, Bloor, and "home". Any other place is placed downtown, so its map position and travel times will be wrong.
+- **Stick to known places.** The app uses a built-in list of Toronto locations: Yonge, Jarvis, No Frills, Loblaws, Metro, Donlands, Danforth, Bloor, and "home". Any other place is placed downtown, so its map position and travel times will be wrong.
 - **Stick to the supported phrasing.** The text parser understands patterns like "from X at …", "pick up … at X around …", "then X for …", and "home near X by …".
 - **Travel times are estimates.** They come from straight-line distance, with 30% added because real routes are longer and 5 minutes added for transit waits.
 - **Mode preferences aren't applied yet.** "Prefer subway" is parsed but not yet used by the optimizer, so the main plan picks driving.
@@ -181,7 +197,7 @@ npx vitest run lib/__tests__
 
 ### **Frontend Component Architecture**
 ```
-components/
+web/components/
 ├── ChatBox.tsx              # Natural language input with AI integration
 ├── StopsEditor.tsx          # Interactive stop management with drag-and-drop
 ├── PlanCard.tsx             # Route display with alternative options
@@ -193,23 +209,21 @@ components/
 
 ### **API Architecture & Serverless Functions**
 ```
-app/api/
+web/app/api/
 ├── parse/route.ts       # Natural language processing with AI fallback
 ├── plan/route.ts        # Route optimization with multi-modal support
-├── explain/route.ts     # AI-powered explanations with context awareness
-└── config/route.ts      # Configuration management with feature flags
+└── explain/route.ts     # Plan explanation from a text template
 ```
 
 ### **Core Library Architecture**
 ```
-lib/
+web/lib/
 ├── schema.ts            # Type definitions with Zod validation
 ├── config.ts            # Feature flags and environment configuration
 ├── optimize/            # Route optimization algorithms
 │   ├── greedy.ts        # Greedy algorithm with O(n²) complexity
 │   └── twoOpt.ts        # 2-opt improvement with local search
 ├── routing/             # Transportation routing services
-│   ├── mapbox.ts        # Mapbox integration with fallback handling
 │   └── ors.ts           # OpenRouteService integration with caching
 ├── personalization/     # Machine learning personalization system
 │   ├── types.ts         # Telemetry and preference type definitions
@@ -217,9 +231,20 @@ lib/
 │   ├── model.ts         # Preference weight calculation with Laplace smoothing
 │   ├── prefs.ts         # User preference settings with real-time updates
 │   └── utils.ts         # Utility functions for data processing
-├── geocoding.ts         # Location services with multi-provider support
+├── geocoding.ts         # Built-in list of Toronto places
 ├── scoring.ts           # Preference scoring system with weighted algorithms
 └── replicate.ts         # AI integration with error handling and fallbacks
+```
+
+### **Backend Layout**
+```
+server/src/
+├── Commute.AppHost          # Aspire: starts PostGIS, the API, the worker and the website
+├── Commute.ServiceDefaults  # Telemetry, health checks and HTTP resilience shared by services
+├── Commute.Api              # GET /health, GET /api/version
+├── Commute.Worker           # Host for background jobs (none yet)
+├── Commute.Core             # Domain and algorithms (empty so far)
+└── Commute.Infrastructure   # EF Core DbContext and migrations
 ```
 
 ### **Design Patterns & Principles**
@@ -240,6 +265,8 @@ lib/
 
 ### **Test Categories**
 ```bash
+cd web
+
 # Run all tests
 npm test
 
@@ -328,11 +355,12 @@ const weights = computeModeWeights(800) // 800m trip
 
 ### **Vercel (Recommended)**
 1. Connect your GitHub repository to Vercel
-2. Add environment variables in Vercel dashboard
+2. Set the root directory to `web`
 3. Deploy automatically on push to main branch
 
 ### **Manual Deployment**
 ```bash
+cd web
 npm run build
 npm start
 ```
@@ -357,7 +385,6 @@ We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.
 - **Travel Time Matrix**: Intelligent caching reduces API calls by 70%
 
 ### **API & Network Optimization**
-- **Geocoding**: < 500ms per location with multi-provider fallback
 - **Route Calculation**: Parallel API calls for multiple transportation modes
 - **Error Handling**: Graceful degradation with cached fallback data
 - **Rate Limiting**: Intelligent request batching and throttling
@@ -383,14 +410,13 @@ We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.
 ## 🔧 Configuration
 
 ### **Environment Variables**
-```bash
-# Required
-NEXT_PUBLIC_APP_URL=http://localhost:3000
 
-# Optional (for enhanced features)
-MAPBOX_TOKEN=your_mapbox_token
-REPLICATE_API_TOKEN=your_replicate_token
-ROUTING_PROVIDER=ors  # or 'mapbox'
+All optional. To set them, copy `web/.env.example` to `web/.env.local`. They only affect the OpenRouteService client, which the planner does not use yet.
+
+```bash
+ORS_API_KEY=your_openrouteservice_key
+ROUTING_PROVIDER=ors
+AVOID_HIGHWAYS=false
 ```
 
 ### **Customization Options**
@@ -433,7 +459,7 @@ clearPersonalization()
 Control personalization features via configuration:
 
 ```typescript
-// lib/config.ts
+// web/lib/config.ts
 export const PERSONALIZATION_ENABLED = true
 export const TELEMETRY_ENABLED = true
 export const DEBUG_MODE = process.env.NODE_ENV === 'development'
@@ -460,10 +486,8 @@ export const DEBUG_MODE = process.env.NODE_ENV === 'development'
 - [x] **Performance Optimization**: <500KB bundle size with code splitting and lazy loading
 
 ### **API Integration & Architecture Achievements** ✅
-- [x] **Multi-Provider Fallback**: Robust error handling with Mapbox and OpenRouteService redundancy
 - [x] **AI Integration**: Replicate AI models with graceful fallback for natural language processing
 - [x] **Serverless Architecture**: Next.js API routes with edge runtime optimization
-- [x] **Real-time Geocoding**: <500ms location resolution with intelligent caching and error handling
 
 ### **User Experience & Privacy Achievements** ✅
 - [x] **Privacy-First Design**: All personalization data stored locally with no external tracking
@@ -500,7 +524,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🙏 Acknowledgments
 
 - **OpenStreetMap** contributors for map data
-- **Mapbox** for geocoding services
 - **Replicate** for AI model hosting
 - **Leaflet** community for mapping components
 
