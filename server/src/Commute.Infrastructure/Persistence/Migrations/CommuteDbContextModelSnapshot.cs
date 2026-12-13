@@ -566,6 +566,33 @@ namespace Commute.Infrastructure.Persistence.Migrations
 
                     b.ToTable("vehicle_positions_latest", "realtime");
                 });
+
+            modelBuilder.Entity("Commute.Infrastructure.Persistence.RouteDelayHistory", b =>
+                {
+                    b.Property<DateTimeOffset>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("period_start");
+
+                    b.Property<string>("RouteId")
+                        .HasColumnType("text")
+                        .HasColumnName("route_id");
+
+                    b.Property<int>("AverageDelaySeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("average_delay_seconds");
+
+                    b.Property<int>("OnTime")
+                        .HasColumnType("integer")
+                        .HasColumnName("on_time");
+
+                    b.Property<int>("Trips")
+                        .HasColumnType("integer")
+                        .HasColumnName("trips");
+
+                    b.HasKey("PeriodStart", "RouteId");
+
+                    b.ToTable("delay_history", "realtime");
+                });
 #pragma warning restore 612, 618
         }
     }

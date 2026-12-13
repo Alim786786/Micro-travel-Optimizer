@@ -1,17 +1,15 @@
 using Commute.Infrastructure.Gtfs;
-using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Commute.Infrastructure.Realtime;
 
 /// <summary>Keeps the last known position of each vehicle, and no history.</summary>
-public sealed class VehicleStore(NpgsqlDataSource dataSource, IOptions<RealtimeOptions> options, TimeProvider timeProvider)
+public sealed class VehicleStore(NpgsqlDataSource dataSource)
 {
-    /// <summary>Also removes the vehicles that haven't been seen for a while.</summary>
     public async Task SaveAsync(IReadOnlyCollection<VehicleSighting> vehicles, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using (var upsert = connection.CreateCommand(
+        await using var command = connection.CreateCommand(
             """
             INSERT INTO realtime.vehicle_positions_latest AS latest (vehicle_id, position, bearing, trip_id, route_id, timestamp)
             SELECT vehicle_id, ST_SetSRID(ST_MakePoint(lon, lat), 4326), bearing, trip_id, route_id, timestamp
@@ -28,14 +26,16 @@ public sealed class VehicleStore(NpgsqlDataSource dataSource, IOptions<RealtimeO
             ("bearings", vehicles.Select(vehicle => vehicle.Bearing).ToArray()),
             ("trips", vehicles.Select(vehicle => vehicle.TripId).ToArray()),
             ("routes", vehicles.Select(vehicle => vehicle.RouteId).ToArray()),
-            ("timestamps", vehicles.Select(vehicle => vehicle.Timestamp.ToUniversalTime()).ToArray())))
-        {
-            await upsert.ExecuteNonQueryAsync(cancellationToken);
-        }
+            ("timestamps", vehicles.Select(vehicle => vehicle.Timestamp.ToUniversalTime()).ToArray()));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
-        await using var delete = connection.CreateCommand(
-            "DELETE FROM realtime.vehicle_positions_latest WHERE timestamp < @oldest",
-            ("oldest", timeProvider.GetUtcNow() - options.Value.VehicleMaxAge));
-        await delete.ExecuteNonQueryAsync(cancellationToken);
+    /// <summary>Removes the vehicles that haven't been seen since.</summary>
+    public async Task RemoveBeforeAsync(DateTimeOffset oldest, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand(
+            "DELETE FROM realtime.vehicle_positions_latest WHERE timestamp < @oldest", ("oldest", oldest.ToUniversalTime()));
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

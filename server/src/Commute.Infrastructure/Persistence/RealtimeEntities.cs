@@ -60,3 +60,20 @@ public sealed class LiveServiceAlerts
     /// <summary>A JSON array of <see cref="Core.Transit.Live.ServiceAlert"/>.</summary>
     public required string Alerts { get; set; }
 }
+
+/// <summary>How late a route was during 5 minutes: one look at its trips, not an average over that time.</summary>
+public sealed class RouteDelayHistory
+{
+    /// <summary>A whole multiple of 5 minutes.</summary>
+    public DateTimeOffset PeriodStart { get; set; }
+    public required string RouteId { get; set; }
+
+    /// <summary>On the road, with a current prediction.</summary>
+    public int Trips { get; set; }
+
+    /// <summary>Negative when early.</summary>
+    public int AverageDelaySeconds { get; set; }
+
+    /// <summary>Trips from 1 minute early to 5 minutes late.</summary>
+    public int OnTime { get; set; }
+}

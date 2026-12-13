@@ -40,6 +40,8 @@ public static class RealtimeExtensions
         }
 
         builder.Services.AddHostedService<LiveFeedPoller>();
+        builder.Services.AddSingleton<DelayHistoryStore>();
+        builder.Services.AddHostedService<RealtimeMaintenance>();
         return builder;
     }
 

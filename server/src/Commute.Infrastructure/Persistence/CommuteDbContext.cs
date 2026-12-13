@@ -24,6 +24,7 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
     public DbSet<LiveTripDelay> LiveTripDelays => Set<LiveTripDelay>();
     public DbSet<LiveVehicle> LiveVehicles => Set<LiveVehicle>();
     public DbSet<LiveServiceAlerts> LiveServiceAlerts => Set<LiveServiceAlerts>();
+    public DbSet<RouteDelayHistory> DelayHistory => Set<RouteDelayHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -98,6 +99,9 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
             alerts.Property(a => a.Id).ValueGeneratedNever();
             alerts.Property(a => a.Alerts).HasColumnType("jsonb");
         });
+
+        modelBuilder.Entity<RouteDelayHistory>().ToTable("delay_history", RealtimeSchema)
+            .HasKey(h => new { h.PeriodStart, h.RouteId });
 
         // snake_case columns, so hand-written SQL doesn't need quoting
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))

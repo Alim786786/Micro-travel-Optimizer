@@ -37,5 +37,11 @@ public sealed class RealtimeOptions
     /// <summary>A vehicle that hasn't been seen for this long is no longer on the road.</summary>
     public TimeSpan VehicleMaxAge { get; set; } = TimeSpan.FromMinutes(15);
 
+    /// <summary>How long to keep the history of delays.</summary>
+    public TimeSpan HistoryRetention { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>How often the worker looks whether to add to the history or remove something.</summary>
+    public TimeSpan MaintenanceInterval { get; set; } = TimeSpan.FromMinutes(1);
+
     public PredictionLimits Limits { get; set; } = new();
 }
