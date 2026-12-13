@@ -1,0 +1,21 @@
+{
+  "constraints": {
+    "origin": null,
+    "start_after": null,
+    "must_end_by": null,
+    "stops": [
+      {
+        "name": "Union Station",
+        "lat": null,
+        "lon": null,
+        "address": null,
+        "by": null,
+        "arrive_window": null,
+        "service_min": null,
+        "priority": null,
+        "is_final": null
+      }
+    ],
+    "preferences": { "minimizeTransfers": null, "minimizeCost": null, "avoidHighways": null }
+  }
+}

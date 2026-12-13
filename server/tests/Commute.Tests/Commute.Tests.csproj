@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <None Update="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\fixtures\*.json" LinkBase="Fixtures\contracts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

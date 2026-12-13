@@ -1,0 +1,26 @@
+{
+  "constraints": {
+    "origin": { "name": "285 Yonge St", "lat": 43.6559, "lon": -79.3806, "address": "285 Yonge St" },
+    "date": "2026-12-16",
+    "start_after": "14:40",
+    "must_end_by": "18:00",
+    "stops": [
+      {
+        "name": "Jarvis Collegiate",
+        "by": "transit",
+        "arrive_window": ["15:15", "15:25"],
+        "service_min": 20,
+        "priority": 2,
+        "is_final": false
+      },
+      { "name": "Home near Donlands", "service_min": 0, "priority": 1, "is_final": true }
+    ],
+    "preferences": {
+      "modePriority": ["transit", "drive", "walk"],
+      "minimizeTransfers": true,
+      "minimizeCost": false,
+      "avoidHighways": false,
+      "driveWith": "ride_service"
+    }
+  }
+}
