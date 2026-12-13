@@ -89,7 +89,7 @@ A sophisticated full-stack web application that combines **natural language proc
 
 No API keys are needed. The website lives in `web/` and the .NET backend in `server/`.
 
-The backend can import the TTC timetable, serve its stops and routes, and find journeys between two points. The website doesn't call it yet, so option C is enough to try the planner.
+The backend imports the TTC timetable, finds journeys between two points, and plans days with several stops. The website doesn't call it yet: it still uses its own simpler planner, so option C is enough to try the website.
 
 ### Option A: everything, with .NET Aspire
 
@@ -160,6 +160,35 @@ For `/api/transit/route`:
 - Each result is either the fastest journey or a slower one with fewer transfers. Short trips can also return walking the whole way.
 - Times are scheduled, not live. Journeys have at most 5 rides, with up to 800 m of walking (in a straight line) at each end.
 - The list is empty when there is no journey within 12 hours.
+
+### Planning several stops
+
+`POST /api/plan` finds the order and the way to travel for up to 15 stops. With Docker, from Git Bash or any other Unix shell:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/plan -H "Content-Type: application/json" -d '{
+  "constraints": {
+    "origin": { "name": "Yonge and Dundas" },
+    "date": "2026-12-16",
+    "start_after": "14:40",
+    "must_end_by": "18:00",
+    "stops": [
+      { "name": "Jarvis Collegiate", "arrive_window": ["15:15", "15:25"], "service_min": 20 },
+      { "name": "No Frills", "service_min": 20 },
+      { "name": "Home near Donlands", "service_min": 0, "is_final": true }
+    ],
+    "preferences": { "modePriority": ["transit", "drive", "walk"] }
+  }
+}'
+```
+
+- **Transit** comes from the imported timetable: scheduled times, not live. Without one, or on a date outside it, times are estimated and a note says so.
+- **Walking and driving** are estimated from the distance, unless you set the environment variable `ORS_API_KEY` to a free [OpenRouteService](https://openrouteservice.org) key. Traffic is a typical factor for the time of day.
+- **`preferences.driveWith`** is `own_car` (the default: your car comes along for the whole day or stays at home) or `ride_service` (any leg can be an Uber, Lyft or taxi).
+- **Prices are estimates:** the adult TTC fare with its two-hour transfer, 34¢ per km and $4 an hour for parking, or our own guess of a ride's price. You can change them in the `Planner` section of the configuration.
+- **Alternatives** are only there if something really is faster or cheaper.
+
+**Where your addresses go:** names that aren't a TTC station or an intersection with a TTC stop are sent to [Nominatim](https://nominatim.openstreetmap.org), OpenStreetMap's public search, and the answers are kept in your database. Its [usage policy](https://operations.osmfoundation.org/policies/nominatim/) allows one request per second and requires a contact in the `User-Agent`. If you run your own copy, set `Nominatim__Contact` to a page of yours. An empty `Nominatim__BaseUrl` turns it off. Place data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 ### Tests
 

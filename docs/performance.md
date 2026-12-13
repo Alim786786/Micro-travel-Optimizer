@@ -1,11 +1,12 @@
-# Router performance
+# Performance
 
-How fast the transit router answers on the real TTC timetable. Measured on 2026-12-13 at commit `81b2155`.
+How fast the transit router and the planner answer on the real TTC timetable. Measured on 2026-12-13, the router at commit `81b2155` and the planner at `d621206`.
 
 ## Summary
 
 - **A query takes about 3.5 ms** (p50), and 95% of them take at most about 7 ms, on one thread. Late evening is no slower than rush hour.
 - **The timetable loads in 5–7 seconds** and takes about 105 MB of memory.
+- **A plan with 3 stops takes about 12 ms, and one with 10 stops 0.8 s.** Looking up new addresses comes on top: at most one per second.
 - **The answers are right:** all 2,000 searches match a search without any of the router's shortcuts.
 
 ## Latency
@@ -31,6 +32,23 @@ This is one of six runs that day. Over all of them, p50 was 3.2–4.0 ms, p95 6.
 | Union → Finch station | 22:30 | 1.88 ms | 0.07 ms | 1.2 KB |
 | Scarborough Town Centre → Cloverdale Mall | 08:00 | 6.84 ms | 0.57 ms | 3.0 KB |
 | Scarborough Town Centre → Cloverdale Mall | 22:30 | 5.47 ms | 0.10 ms | 3.0 KB |
+
+## Whole plans
+
+30 random plans per size, on Wednesday 2026-12-09 from 09:00, with every mode allowed and your own car:
+
+| Stops | Median | p95 | Max |
+|---|---|---|---|
+| 3 | 12 ms | 21 ms | 29 ms |
+| 5 | 51 ms | 132 ms | 176 ms |
+| 10 | 808 ms | 1,468 ms | 1,475 ms |
+| 15 (the most allowed) | 3,694 ms | 6,061 ms | 6,611 ms |
+
+- **Stops:** random points within about 5 km of the start. A third of them have a time window of an hour.
+- **What is timed:** the plan and both alternatives, with estimated walking and driving times. It doesn't include looking up addresses, reading the lines for the map, HTTP or JSON.
+- **Over HTTP**, the README example took 25–38 ms with its addresses already looked up. On Windows, use `127.0.0.1` and not `localhost`, which adds 0.2 s for trying IPv6 first.
+
+**How good are the orders?** On 300 random days with 3 to 6 stops, where every order can be tried, the result was 2.0% from the best one on average, and the best one in 261.
 
 ## Loading and memory
 
@@ -69,6 +87,7 @@ The database must be running with a feed imported. When the feed no longer cover
 ```bash
 # From server/
 dotnet run -c Release --project benchmarks/Commute.Benchmarks -- latency
+dotnet run -c Release --project benchmarks/Commute.Benchmarks -- plans
 dotnet run -c Release --project benchmarks/Commute.Benchmarks -- verify
 dotnet run -c Release --project benchmarks/Commute.Benchmarks -- --filter "*"   # BenchmarkDotNet
 ```
