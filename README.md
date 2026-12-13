@@ -17,7 +17,7 @@ Describe a day with several stops, and get an order for them and a way to travel
 
 ### 🗺️ **Sophisticated Route Optimization Engine**
 - **Multi-Modal Transportation**: Seamlessly integrates driving, transit, and walking modes
-- **Real TTC Journeys**: Uses the published timetable, with scheduled times and no live delays yet
+- **Real TTC Journeys**: Uses the published timetable, with the TTC's live predictions for rides in about the next half hour
 - **Greedy + 2-Opt**: Builds an order of stops, then improves it by reversing parts and timing the rest of the day again
 - **Place Lookup**: Matches TTC stations and intersections first, then searches OpenStreetMap; a place it can't find is left out with a note
 
@@ -52,7 +52,7 @@ Describe a day with several stops, and get an order for them and a way to travel
 ### **Backend & API Integration**
 - **Next.js API Routes** - Text parsing and plan summaries; `/api/plan` is passed on to the .NET backend
 - **.NET 10 backend** - ASP.NET Core API with the trip planner, a worker and a PostGIS database with the TTC timetable, run with .NET Aspire or Docker Compose
-- **Transit router** - A RAPTOR router that finds TTC journeys from the published timetable, without live delays; a typical search takes [about 3.5 ms](docs/performance.md)
+- **Transit router** - A RAPTOR router that finds TTC journeys from the published timetable and live delays; a typical search takes [about 3.5 ms](docs/performance.md)
 - **OpenStreetMap** - Map tiles, shown with Leaflet
 - **OpenRouteService** - Optional walking and driving times with a free API key; estimates from the distance without one
 
@@ -146,8 +146,18 @@ For `/api/transit/route`:
 
 - `departAt` is local time in Toronto, and must be within the imported timetable's dates.
 - Each result is either the fastest journey or a slower one with fewer transfers. Short trips can also return walking the whole way.
-- Times are scheduled, not live. Journeys have at most 5 rides, with up to 800 m of walking (in a straight line) at each end.
+- `timing` says whether a ride's departure is `live` or `scheduled`, and `delayMinutes` how late it is. Journeys have at most 5 rides, with up to 800 m of walking (in a straight line) at each end.
 - The list is empty when there is no journey within 12 hours.
+
+### Live times
+
+While the worker runs, it reads the TTC's live predictions every 20 seconds and needs no API key. `docker compose up` and Aspire start it; on its own it is `docker compose up -d worker`. It needs an imported timetable.
+
+- **How far ahead:** the TTC predicts about 30 minutes ahead, and about 15 for the subway. Later rides use scheduled times.
+- **On the plan:** a ride is labelled "Live · 3 min late" when the time you board is a current prediction. "About 3 min late" means that the trip is late, but has no prediction for your stop yet.
+- **Without live data** for 3 minutes, plans go back to scheduled times. If a ride leaves soon, a note says so.
+- **To check it:** `/api/realtime/status` shows how old the data is, whether it is in use, and how many trips have live times.
+- **Not included:** closures, detours, service alerts and extra trips. A ride can be labelled live even if its line is partly closed, so check [ttc.ca](https://www.ttc.ca) for disruptions.
 
 ### Planning several stops
 
@@ -170,7 +180,7 @@ curl -X POST http://127.0.0.1:8080/api/plan -H "Content-Type: application/json" 
 }'
 ```
 
-- **Transit** comes from the imported timetable: scheduled times, not live. Without one, or on a date outside it, times are estimated and a note says so.
+- **Transit** comes from the imported timetable, with [live times](#live-times) for rides that leave soon. Without a timetable, or on a date outside it, times are estimated and a note says so.
 - **Walking and driving** are estimated from the distance, unless you set the environment variable `ORS_API_KEY` to a free [OpenRouteService](https://openrouteservice.org) key. Traffic is a typical factor for the time of day.
 - **`preferences.driveWith`** is `own_car` (the default: your car comes along for the whole day or stays at home) or `ride_service` (any leg can be an Uber, Lyft or taxi).
 - **Prices are estimates:** the adult TTC fare with its two-hour transfer, 34¢ per km and $4 an hour for parking, or our own guess of a ride's price. You can change them in the `Planner` section of the configuration.
@@ -285,7 +295,7 @@ server/src/
 ├── Commute.AppHost          # Aspire: starts the compose database, the API, the worker and the website
 ├── Commute.ServiceDefaults  # Telemetry, health checks and HTTP resilience shared by services
 ├── Commute.Api              # Plan, journey, stops, routes, health and version endpoints
-├── Commute.Worker           # The import-gtfs and check-realtime commands; no background jobs yet
+├── Commute.Worker           # Reads the TTC's live predictions; the import-gtfs and check-realtime commands
 ├── Commute.Core             # The planner, the RAPTOR router and its timetable, place names and costs
 └── Commute.Infrastructure   # Database, GTFS import, timetable loading, Nominatim and OpenRouteService
 ```
@@ -447,7 +457,7 @@ All optional.
 ## 📈 Future Roadmap & Enhancements
 
 ### **Planned Technical Improvements** 🚀
-- [ ] **Real-time Transit Data**: Live TTC delays and vehicle positions
+- [ ] **Vehicles and Alerts**: Vehicle positions on the map and TTC service alerts on plans
 - [ ] **Advanced ML Models**: Neural network implementation for more sophisticated preference learning
 - [ ] **Mobile App**: React Native implementation with offline capabilities
 - [ ] **Service Worker**: Offline functionality with intelligent caching and sync
@@ -463,7 +473,8 @@ All optional.
 ## 🐛 Known Issues
 
 - Geocoding accuracy depends on location name specificity
-- TTC times are scheduled, not live, and the imported timetable has to be replaced when it ends
+- TTC closures, detours and service alerts aren't taken into account
+- The imported timetable has to be replaced when it ends
 - "Avoid Highways" isn't supported yet; the plan says so when you drive
 - The plan summary is a fixed text, and doesn't take missed deadlines into account
 - Mobile map performance can be improved with WebGL rendering

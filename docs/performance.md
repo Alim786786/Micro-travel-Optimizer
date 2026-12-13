@@ -1,12 +1,13 @@
 # Performance
 
-How fast the transit router and the planner answer on the real TTC timetable. Measured on 2026-12-13, the router at commit `81b2155` and the planner at `d621206`.
+How fast the transit router and the planner answer on the real TTC timetable. Measured on 2026-12-13, the router at commit `81b2155` and the planner at `d621206`. [Live times](#live-times) were measured later that day, against scheduled times in the same run.
 
 ## Summary
 
 - **A query takes about 3.5 ms** (p50), and 95% of them take at most about 7 ms, on one thread. Late evening is no slower than rush hour.
 - **The timetable loads in 5–7 seconds** and takes about 105 MB of memory.
 - **A plan with 3 stops takes about 12 ms, and one with 10 stops 0.8 s.** Looking up new addresses comes on top: at most one per second.
+- **Live times** make searches and plans up to about a fifth slower, and each new snapshot takes about 50 ms to apply.
 - **The answers are right:** all 2,000 searches match a search without any of the router's shortcuts.
 
 ## Latency
@@ -50,6 +51,25 @@ This is one of six runs that day. Over all of them, p50 was 3.2–4.0 ms, p95 6.
 
 **How good are the orders?** On 300 random days with 3 to 6 stops, where every order can be tried, the result was 2.0% from the best one on average, and the best one in 261.
 
+## Live times
+
+One real snapshot of both feeds, with 1,618 delayed trips, on Sunday 2026-12-13 at 15:32. Each row compares the same searches or plans without and with it:
+
+| | Scheduled | Live | Change |
+|---|---|---|---|
+| Query, p50 | 2.64 ms | 3.08 ms | +17% |
+| Query, p95 | 4.96 ms | 5.55 ms | +12% |
+| Plan with 3 stops, median | 7 ms | 8 ms | |
+| Plan with 5 stops, median | 34 ms | 41 ms | +21% |
+| Plan with 10 stops, median | 840 ms | 905 ms | +8% |
+| Plan with 10 stops, p95 | 1,323 ms | 1,610 ms | +22% |
+
+The scheduled times are faster than in the tables above. That was another day of the week and another run, so only compare within a row.
+
+**Applying a snapshot** in the API takes 47 ms (median; at most 75 ms, and 305 ms the first time, while .NET compiles the code). It allocates 13 MB, of which 4.5 MB stays in use until the next one. The surface feed has a new one about every 20 s.
+
+The worker keeps its own copy of the timetable and uses about 200 MB; the API about 275 MB.
+
 ## Loading and memory
 
 | | |
@@ -67,6 +87,8 @@ This is one of six runs that day. Over all of them, p50 was 3.2–4.0 ms, p95 6.
 
 The `verify` command repeats the 2,000 searches with a much simpler one that rides every trip of three days in each round. All 3,464 journeys had the same arrival times and transfers.
 
+The `live` command does the same for 2,000 trips with the latest live delays. All 3,472 journeys matched, with 2,814 live rides in them.
+
 It runs on the loaded timetable, so it checks the search and not the import. Unit tests cover building the timetable, and compare the router with a search that tries everything on thousands of small random networks.
 
 ## Machine
@@ -78,7 +100,7 @@ It runs on the loaded timetable, so it checks the search and not the import. Uni
 ## Not measured
 
 - Many different queries at the same time. The feed swap test had 4 clients, but all asked for the same trip.
-- Searches with live delays, which don't exist yet.
+- Live times at rush hour, when more trips have predictions, and memory over many hours of snapshots.
 
 ## Running it again
 
@@ -89,6 +111,7 @@ The database must be running with a feed imported. When the feed no longer cover
 dotnet run -c Release --project benchmarks/Commute.Benchmarks -- latency
 dotnet run -c Release --project benchmarks/Commute.Benchmarks -- plans
 dotnet run -c Release --project benchmarks/Commute.Benchmarks -- verify
+dotnet run -c Release --project benchmarks/Commute.Benchmarks -- live       # with the worker running, for recent delays
 dotnet run -c Release --project benchmarks/Commute.Benchmarks -- --filter "*"   # BenchmarkDotNet
 ```
 

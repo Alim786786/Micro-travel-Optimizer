@@ -5,7 +5,7 @@ Which TTC feeds exist, which ones this project uses, and why. Measured on 2026-1
 ## Summary
 
 - **Static timetable:** import the **merged "Complete GTFS"** feed. It is the only one that has the subway *and* matches the live data.
-- **Live data (phase 5):** use `gtfsrt.ttc.ca` for trip updates. Its stop IDs match the merged feed; those from `bustime.ttc.ca` do not.
+- **Live data:** we use `gtfsrt.ttc.ca` for trip updates. Its stop IDs match the merged feed; those from `bustime.ttc.ca` do not.
 
 ## Static feeds (GTFS)
 
@@ -67,6 +67,19 @@ From `check-realtime` at 01:41 UTC on 2026-12-13:
 - **Trips that don't match are extra trips** added that day (schedule relationship `NEW` or `DELETED`, with negative IDs). There were 15. No static feed can contain them.
 - **The last 1% of stops** includes trips on detour, which call at different stops than scheduled.
 - **The subway feed is intermittent.** Some requests return an empty but valid message (HTTP 200, 15 bytes), then the next one has data again. Keep the last good snapshot instead of treating empty as "no trains".
+
+### Things to know about the trip predictions
+
+Measured on 2026-12-13 (Sunday afternoon), while building live times.
+
+- **Only times, no delays and no service date.** We compare with the timetable to get the delay, and take the service date that fits best.
+- **Predictions reach about 30 minutes ahead**, the subway's about 15. Stops further on have none.
+- **Lines 5 and 6 are in the subway feed**, although the timetable calls them trams.
+- **Some trips aren't what they say.** Of about 1,770 surface trips, 60–69 were no longer updated. 53–56, such as route 31 on detour, had predictions that repeat the timetable for hours ahead. Of about 75 subway trips, only 27–34 were usable. We keep the scheduled times when the first prediction is more than 10 minutes early, 60 minutes late, 5 minutes in the past or 60 minutes ahead, or the last one is over.
+- **Buses get earlier along the route**, so only a trip's first prediction tells whether it is the right trip.
+- **The subway feed always says it is from this second**, even when its data hasn't changed. In one sample, about a quarter of its answers were empty.
+- **Stop numbers don't always start at 1:** 6,693 trips in the merged feed start at 2. Match on the number itself, not on the position in the list.
+- **The site refuses some default `User-Agent`s** with a 403, such as Python's. One that names the program works.
 
 ## Re-running the check
 
