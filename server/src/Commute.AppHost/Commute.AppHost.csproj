@@ -3,6 +3,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <UserSecretsId>3e54da87-7a79-4a76-8709-5e74d5eb1f54</UserSecretsId>
+    <!-- Start the AppHost directly. Going through the Aspire CLI asks Windows to trust a localhost certificate on every run. -->
+    <ASPIRE_SUPPRESS_CLI_RUN_HOOK>true</ASPIRE_SUPPRESS_CLI_RUN_HOOK>
   </PropertyGroup>
 
   <ItemGroup>
