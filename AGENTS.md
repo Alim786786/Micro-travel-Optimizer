@@ -2,7 +2,7 @@
 
 Guidance for AI coding sessions working in this repo. Read all of it before changing anything. If what you find in the code contradicts this file, trust the code, fix this file in the same session, and say so in your summary.
 
-Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-12 at the end of phase 2. File paths under `app/`, `components/`, `lib/` and `types/` are relative to `web/`.
+Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-13 at the end of phase 3. File paths under `app/`, `components/`, `lib/` and `types/` are relative to `web/`.
 
 ---
 
@@ -11,7 +11,7 @@ Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-12 at the end 
 Turn this hackathon prototype ("Micro-Commute Optimizer") into a **real-time, transit-aware, multi-stop trip planner for Toronto**.
 
 - **Frontend:** the existing Next.js 14 + TypeScript app stays as the UI, in `web/`.
-- **Backend (new):** a C# / .NET 10 service under `server/` becomes the core (GTFS import done, nothing plans trips yet):
+- **Backend (new):** a C# / .NET 10 service under `server/` becomes the core (GTFS import and transit router done, not used by the frontend yet):
   - GTFS static ingestion (TTC) into PostgreSQL + PostGIS
   - a RAPTOR transit router
   - the multi-stop trip optimizer (greedy construction + 2-opt improvement)
@@ -50,6 +50,7 @@ web/                         Next.js app
 server/                      .NET 10 solution (see 3.1)
 docker-compose.yml           db, api, worker, web without Aspire
 docs/data-sources.md         which TTC feeds match each other, and their quirks
+docs/performance.md          router latency, load time and memory on the real feed
 .github/workflows/ci.yml     build + test for server/ and web/
 ```
 
@@ -59,10 +60,19 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 
 - `GET /health` (includes a database check), `GET /alive`, `GET /api/version`.
 - `GET /api/stops/near?lat&lon&radius`, `GET /api/routes`, `GET /api/routes/{id}/shape` (GeoJSON), from the active GTFS feed. They return 503 until a feed is imported. Errors use the contract's `{ "error": string }`.
+- `GET /api/transit/route?fromLat&fromLon&toLat&toLon&departAt`: journeys by transit from the published timetable, as a bare array, fastest first. `departAt` is Toronto local time without an offset. Returns 400 for bad input or a date outside the feed, 503 while no timetable is loaded, and `[]` when there is no journey.
 - The worker's `import-gtfs` command loads a feed into the `gtfs` schema and computes `footpaths` (stop pairs within 400 m). The `check-realtime` command measures how well live IDs match a static feed.
-- The worker runs no background jobs, and nothing plans trips. **The frontend doesn't call the backend**: all planning still happens in the Next.js route handlers.
+- The worker runs no background jobs, and nothing plans trips with several stops. **The frontend doesn't call the backend**: all planning still happens in the Next.js route handlers.
 
 **How the import works:** everything is one transaction: COPY, reference checks, footpaths, delete the old feed's rows, activate the new feed. Every `gtfs` table has `feed_id` first in its key, and only the active feed (`feeds.is_active`) has rows. There are no foreign keys; the importer checks references. Real merged feed, 2026-12-12: 3,339,833 stop times, 104,068 trips, 100,886 footpaths, in 29–48 s including the download.
+
+**How the router works** (`Commute.Core/Transit/`):
+
+- **Timetable:** `TimetableBuilder` groups trips into RAPTOR patterns by service, stop sequence and pick-up/drop-off rules, and splits a pattern where trips overtake. `ServiceWindow` selects what runs around a date: that service day, the previous one's trips after midnight, and the next one.
+- **Every run must stay in order (no trip overtakes an earlier one).** The router's binary search and its correctness depend on it.
+- **Two times per stop and round:** arrival by ride, and ready to board. Footpaths stop at 400 m and don't chain, so a single time would lose valid journeys. The comment on `RaptorRouter` explains it; don't simplify it away.
+- **Choices:** at most 5 rides, 800 m to and from stops, walking the whole way only up to 2 km, arrival within 12 hours, and no minimum time for changing. All but the last are in `RaptorOptions`. The result is a pure Pareto set, so a direct trip tomorrow morning can appear next to one with a transfer tonight.
+- **Loading:** `TimetableRefreshService` loads the active feed at startup and checks every 30 s (`Transit:FeedCheckInterval`) for another one. `TimetableProvider.Router` is swapped in one step; read it once per request.
 
 ### 2.2 What actually happens when you click "Plan My Day"
 
@@ -95,13 +105,15 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 - **Vulnerable npm packages:** `npm audit` reports known issues, including a critical one in `next` 14.0.0 (a fix is available within 14.2.x). Not addressed yet; do it before any deployment.
 - **Old token in git history:** early commits contain a `REPLICATE_API_TOKEN`. The user confirmed on 2026-12-12 that it has expired, so history was left as is. Replicate is no longer used.
 
-### 2.4 Test baseline (2026-12-12, end of phase 2)
+### 2.4 Test baseline (2026-12-13, end of phase 3)
 
-- **`web/`:** `npx tsc --noEmit` and `npm run lint` are clean. `npm test`: **64/64 pass**, counting one `it.fails` test that documents the short-walk bug in 2.3. `npm run build` succeeds.
-- **`server/`:** `dotnet build -c Release` has 0 warnings. **51/51 tests pass**, run in the Linux SDK container because Smart App Control blocked the test program on Windows (see 2.6).
-- **`docker compose`** was started and checked, including an import through it.
-- **Aspire** started the compose database, the API (serving the imported feed) and the website. Smart App Control blocked the worker, and on an earlier run the API too, so the worker has not been seen running under Aspire since phase 2.
-- **The GitHub Actions workflow** passed (both jobs) on branch `phase-1-scaffold`. Phase 2 has not been pushed, so it hasn't run in CI.
+- **`web/`** (not touched in phase 3; results from phase 2): `npx tsc --noEmit` and `npm run lint` are clean. `npm test`: **64/64 pass**, counting one `it.fails` test that documents the short-walk bug in 2.3. `npm run build` succeeds.
+- **`server/`:** `dotnet build -c Release` has 0 warnings. **120/120 tests pass**, run in the Linux SDK container because Smart App Control blocked them on Windows (see 2.6).
+- **Real TTC feed:** `verify` matched on all 3,464 journeys of 2,000 searches. p50 was 3.4 ms and p95 6.5 ms ([docs/performance.md](docs/performance.md)).
+- **`docker compose`** was checked with the database, API and worker. The API switched feeds during constant requests, and none failed.
+- **Not checked on real data:** `calendar_dates` exceptions, because the TTC feed has none. Unit tests cover them.
+- **Aspire** has not been run since phase 2. Then it started the compose database, the API (serving the imported feed) and the website. Smart App Control blocked the worker, and on an earlier run the API too.
+- **The GitHub Actions workflow** passed (both jobs) on branch `phase-1-scaffold`. Phase 2 has been pushed since, but its CI result wasn't checked. Phase 3 has not been pushed.
 
 ### 2.5 README accuracy
 
@@ -118,7 +130,7 @@ The **"🚀 Running locally" and "🎬 Demo" sections are accurate.** Phase 1 al
 
 Node v24, .NET SDK 10.0.405 and Docker Desktop are installed. The integration tests, Aspire and compose all need Docker to be running.
 
-**Smart App Control is on** and blocks unsigned files it doesn't recognise, with "An Application Control policy has blocked this file". It hit the `CsvHelper` package (replaced by our own `CsvReader`) and, intermittently, our own freshly built `Commute.*` files. Don't try to get around it or turn it off; that's the user's decision. Run the backend with `docker compose`, and the tests in the Linux SDK container (section 7).
+**Smart App Control is on** and blocks unsigned files it doesn't recognise, with "An Application Control policy has blocked this file". It hit the `CsvHelper` package (replaced by our own `CsvReader`) and, intermittently, our own freshly built `Commute.*` files: the same tests can pass and then be blocked after the next build. Don't try to get around it or turn it off; that's the user's decision. Run the backend with `docker compose`, and the tests in the Linux SDK container (section 7).
 
 The ASP.NET Core development certificate is deliberately **not trusted** on this machine. The user declined the Windows prompt, so don't run `dotnet dev-certs https --trust` or `aspire run`, which ask again. `Commute.AppHost` runs over http and sets `ASPIRE_SUPPRESS_CLI_RUN_HOOK` so that `dotnet run` doesn't ask.
 
@@ -136,7 +148,7 @@ server/ (.NET 10, ASP.NET Core minimal APIs)
    │     └─ ITravelTimeProvider ─┬─ transit: ITransitRouter (RAPTOR, + realtime delays)
    │                             └─ walk/drive: IStreetRouter (ORS if key, else haversine)
    ├─ IGeocoder    TTC stop-name match → Nominatim (cached, ≤1 req/s) → explicit "not found"
-   ├─ Transit      GTFS import (Npgsql COPY) → PostGIS; in-memory RAPTOR timetable per service date
+   ├─ Transit      GTFS import (Npgsql COPY) → PostGIS; in-memory RAPTOR timetable
    ├─ Realtime     BackgroundService polling TTC GTFS-RT (TripUpdates, VehiclePositions, Alerts)
    ├─ Live         SignalR hub: vehicle positions, alerts, delay analytics
    └─ AI           IConstraintParser / IPlanExplainer: IChatClient (Ollama) → rule-based fallback
@@ -158,11 +170,13 @@ server/
   src/Commute.ServiceDefaults/ OpenTelemetry, health checks, resilience
   src/Commute.Api/             minimal API endpoint groups; later SignalR hubs
   src/Commute.Worker/          import-gtfs and check-realtime commands; later GTFS-RT polling
-  src/Commute.Core/            GtfsTime, Walking; later optimizer, RAPTOR, interfaces (no I/O)
-  src/Commute.Infrastructure/  Persistence/ (EF Core), Gtfs/ (import), Realtime/ (protobuf schema, match check);
+  src/Commute.Core/            Transit/ (timetable, RAPTOR), GtfsTime, Walking; later optimizer, interfaces (no I/O)
+  src/Commute.Infrastructure/  Persistence/ (EF Core), Gtfs/ (import), Transit/ (load and swap the
+                               timetable), Realtime/ (protobuf schema, match check);
                                later geocoding, ORS and LLM clients
   tests/Commute.Tests/         xUnit v3 unit tests + Testcontainers integration tests
                                (integration tests have the trait Category=Integration)
+  benchmarks/Commute.Benchmarks/ BenchmarkDotNet, plus latency and verify on the real feed
 contracts/fixtures/            (planned) shared request/response JSON used by BOTH vitest and xUnit
 ```
 
@@ -227,7 +241,7 @@ Changing the contract:
 - **Framework and build:** .NET 10. `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, set once in `Directory.Build.props`. Don't suppress warnings to get a green build; fix them.
 - **APIs:** ASP.NET Core minimal APIs, grouped with `MapGroup`, using typed results. No MVC controllers.
 - **Data:** EF Core + Npgsql + NetTopologySuite (`UseNetTopologySuite()`), SRID 4326, GiST indexes on geometry columns, migrations checked in. For bulk GTFS loads (millions of `stop_times` rows), use **Npgsql binary COPY**, not EF `AddRange`.
-- **RAPTOR:** runs on in-memory arrays built per service date, never on per-query database round-trips.
+- **RAPTOR:** runs on in-memory arrays, never on per-query database round-trips. After changing the router or the timetable, run `verify` on the real feed as well as the tests.
 - **Async and configuration:** async all the way down, pass `CancellationToken` everywhere, `IOptions<T>` for configuration, `IHttpClientFactory` for HTTP, `TimeProvider` for anything time-dependent (so tests can control "now").
 - **Tests:** xUnit. Unit tests for the optimizer, RAPTOR (hand-built tiny networks with known answers) and parsers. Integration tests with **Testcontainers** against a real PostGIS image. Use a small fixture GTFS feed checked into the tests, never the full TTC feed. Fake `IChatClient`, `IGeocoder` and HTTP handlers. No test may hit the real internet.
 
@@ -240,7 +254,7 @@ Changing the contract:
 ### Commits
 
 - **Small, focused commits**, one logical change each, with a conventional prefix (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`). The build and tests must pass at every commit.
-- **Commit and push only when the user asks.** Don't commit straight to `main`. Phase 1 is on `phase-1-scaffold` (from `heavy-updates`); phase 2 is on `phase-2-gtfs-import`, on top of it.
+- **Commit and push only when the user asks.** Don't commit straight to `main`. Phase 1 is on `phase-1-scaffold` (from `heavy-updates`); phase 2 is on `phase-2-gtfs-import`, on top of it; phase 3 is on `phase-3-raptor`, on top of that.
 
 ---
 
@@ -264,12 +278,13 @@ dotnet build
 dotnet test                        # needs Docker running for the integration tests
 dotnet run --project src/Commute.Worker -- import-gtfs [url-or-path] [--force]   # default: the merged TTC feed
 dotnet run --project src/Commute.Worker -- check-realtime [url-or-path ...]      # default: all three TTC feeds
+dotnet run -c Release --project benchmarks/Commute.Benchmarks -- latency         # or verify, or --filter "*" for BenchmarkDotNet
 dotnet tool restore
 dotnet ef migrations add <Name> --project src/Commute.Infrastructure --output-dir Persistence/Migrations
 ```
 
 ```powershell
-# Backend tests when Smart App Control blocks them (PowerShell, from server/)
+# Backend tests when Smart App Control blocks them (PowerShell, from server/). For the benchmarks, see docs/performance.md
 docker run --rm -v "${PWD}:/src:ro" -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal mcr.microsoft.com/dotnet/sdk:10.0 bash -c "mkdir /w && cd /src && tar --exclude=bin --exclude=obj -cf - . | tar -xf - -C /w && cd /w && dotnet test -c Release"
 ```
 
@@ -291,13 +306,10 @@ Do phases in order. Each phase ends with a green build and tests, an updated sec
 - **Delivered:** the import, footpaths, the three endpoints and `check-realtime` (2.1), and [docs/data-sources.md](docs/data-sources.md), which explains why the merged "Complete GTFS" feed was chosen.
 - **The feed expires on 2026-12-21.** Re-run `import-gtfs` when the TTC publishes the next one; it warns when the active feed has no service today.
 
-### Phase 3: RAPTOR router
+### Phase 3: RAPTOR router (done 2026-12-13)
 
-- **Timetable:** for a service date, built from the database (calendar + exceptions). Times are seconds that go past 86400, so trips from the previous service day still run after midnight. Blank stop times (none in the TTC feed) are null and need interpolating. Group trips into RAPTOR routes by **identical stop sequence**, not GTFS `route_id`.
-- **Algorithm:** RAPTOR with footpath relaxation, earliest arrival, and a Pareto front on (arrival, transfers) with a configurable maximum number of rounds. Access and egress walking go from arbitrary coordinates to nearby stops.
-- **Output:** itineraries with walk and ride legs (route short name, headsign, board and alight stops, times, shape geometry).
-- **Debug endpoint:** `POST /api/transit/route`.
-- **Done when:** unit tests on hand-built networks pass, the fixture-feed integration test passes, and query latency on the full TTC feed is measured and recorded in this file.
+- **Delivered:** the timetable, router, hot swap and endpoint described in 2.1, a brute-force comparison in the tests, and benchmarks with results in [docs/performance.md](docs/performance.md).
+- **Changed from the original plan:** the endpoint is a `GET`, and leg geometry moved to phase 4.
 
 ### Phase 4: Real planner
 
@@ -310,6 +322,7 @@ Do phases in order. Each phase ends with a green build and tests, an updated sec
   - make the "faster" and "cheaper" alternatives meaningful (real fares and transfers, not forced modes)
 - **Geocoding:** the `IGeocoder` chain from section 5.
 - **Tests:** port the 22 core TS tests as the xUnit acceptance baseline, using corrected behaviour where 2.3 says the TS was wrong.
+- **Leg geometry:** add the shape of each ride to the router's legs, for the map. The timetable doesn't keep trips' `shape_id` yet.
 - **Frontend:**
   - switch `/api/plan` to proxy to the backend
   - make `MapView` render backend coordinates and leg geometry in plan order
@@ -320,7 +333,7 @@ Do phases in order. Each phase ends with a green build and tests, an updated sec
 
 - **Source:** use `gtfsrt.ttc.ca`, not `bustime.ttc.ca`: only its trip updates use the merged feed's stop IDs, and it has the subway. Vehicle positions use other stop IDs on both sites, and the subway feed is sometimes empty. Read [docs/data-sources.md](docs/data-sources.md) first.
 - **Polling:** a `BackgroundService` polls TTC GTFS-Realtime TripUpdates, VehiclePositions and Alerts. Bindings are already generated from the official `gtfs-realtime.proto` (phase 2). Feed URLs and the poll interval live in configuration. Use backoff and detect stale data.
-- **Applying delays:** keep the latest snapshot in memory and apply TripUpdate delays as an overlay on the RAPTOR timetable. Legs are marked live or scheduled.
+- **Applying delays:** for each new snapshot, write a struct that implements `ITripTimes` (scheduled time plus delay, per service day) and call `ServiceWindow.WithTimes` once. That puts trips that now overtake each other in separate runs. Swap both in together, and pass them to the generic `FindJourneys`. `DelayedTimes` in `RaptorBruteForceTests` is a working example. Times must never go backwards along a trip. Cancelled trips still need to be left out of the runs. Legs are marked live or scheduled.
 - **Storage:** append observations to Postgres for analytics, with a retention policy.
 - **Fallback:** if the feed is unavailable, use scheduled times and add a note.
 - **Done when:** an integration test with a recorded protobuf fixture changes a route's arrival time.

@@ -58,6 +58,7 @@ A sophisticated full-stack web application that combines **natural language proc
 ### **Backend & API Integration**
 - **Next.js API Routes** - Serverless functions with edge runtime optimization
 - **.NET 10 backend (in progress)** - ASP.NET Core API, worker and PostGIS database with the TTC timetable, run with .NET Aspire or Docker Compose; not used by the website yet
+- **Transit router (backend only)** - A RAPTOR router that finds TTC journeys from the published timetable, without live delays; a typical search takes [about 3.5 ms](docs/performance.md)
 - **OpenStreetMap** - Map tiles, shown with Leaflet
 - **OpenRouteService** - Routing client (`lib/routing/ors.ts`); the planner does not use it yet
 - **Multi-Provider Fallback** - Robust error handling with service redundancy
@@ -88,7 +89,7 @@ A sophisticated full-stack web application that combines **natural language proc
 
 No API keys are needed. The website lives in `web/` and the .NET backend in `server/`.
 
-The backend can import the TTC timetable and serve its stops and routes, but it doesn't plan trips yet. The website doesn't call it, so option C is enough to try the planner.
+The backend can import the TTC timetable, serve its stops and routes, and find journeys between two points. The website doesn't call it yet, so option C is enough to try the planner.
 
 ### Option A: everything, with .NET Aspire
 
@@ -142,7 +143,7 @@ dotnet run --project src/Commute.Worker -- import-gtfs
 docker compose run --rm worker import-gtfs
 ```
 
-This downloads the TTC's merged feed. You can also give it a URL or the path of another GTFS zip. Importing the same file twice does nothing, and the API keeps serving the old timetable until a new one is complete. [docs/data-sources.md](docs/data-sources.md) explains which feeds the TTC publishes.
+This downloads the TTC's merged feed. You can also give it a URL or the path of another GTFS zip. Importing the same file twice does nothing, and the API keeps serving the old timetable until a new one is complete. It loads a new one by itself, within about 40 seconds of the import. [docs/data-sources.md](docs/data-sources.md) explains which feeds the TTC publishes.
 
 Then try these, on port 8080 for Docker or 5154 for Aspire:
 
@@ -151,6 +152,14 @@ Then try these, on port 8080 for Docker or 5154 for Aspire:
 | `/api/stops/near?lat=43.6453&lon=-79.3806&radius=300` | Stops within a radius in metres (default 500, at most 2000), nearest first |
 | `/api/routes` | Every route |
 | `/api/routes/1/shape` | The route's paths, as GeoJSON |
+| `/api/transit/route?fromLat=43.6453&fromLon=-79.3806&toLat=43.7805&toLon=-79.4150&departAt=2026-12-16T08:00` | TTC journeys from Union Station to Finch Station |
+
+For `/api/transit/route`:
+
+- `departAt` is local time in Toronto, and must be within the imported timetable's dates.
+- Each result is either the fastest journey or a slower one with fewer transfers. Short trips can also return walking the whole way.
+- Times are scheduled, not live. Journeys have at most 5 rides, with up to 800 m of walking (in a straight line) at each end.
+- The list is empty when there is no journey within 12 hours.
 
 ### Tests
 
@@ -263,10 +272,10 @@ web/lib/
 server/src/
 ├── Commute.AppHost          # Aspire: starts the compose database, the API, the worker and the website
 ├── Commute.ServiceDefaults  # Telemetry, health checks and HTTP resilience shared by services
-├── Commute.Api              # Health, version, stops and routes endpoints
+├── Commute.Api              # Health, version, stops, routes and journey endpoints
 ├── Commute.Worker           # The import-gtfs and check-realtime commands; no background jobs yet
-├── Commute.Core             # GTFS times and walking-time estimates; planning algorithms later
-└── Commute.Infrastructure   # Database, GTFS import and live feed matching
+├── Commute.Core             # The RAPTOR router and its timetable, GTFS times and walking-time estimates
+└── Commute.Infrastructure   # Database, GTFS import, timetable loading and live feed matching
 ```
 
 ### **Design Patterns & Principles**
@@ -535,7 +544,7 @@ export const DEBUG_MODE = process.env.NODE_ENV === 'development'
 ## 🐛 Known Issues
 
 - Geocoding accuracy depends on location name specificity
-- Transit routing requires additional API configuration
+- The planner doesn't use the transit router yet, so its transit times are straight-line estimates
 - Mobile map performance can be improved with WebGL rendering
 
 ## 📄 License

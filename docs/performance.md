@@ -1,0 +1,80 @@
+# Router performance
+
+How fast the transit router answers on the real TTC timetable. Measured on 2026-12-13 at commit `81b2155`.
+
+## Summary
+
+- **A query takes about 3.5 ms** (p50), and 95% of them take at most about 7 ms, on one thread. Late evening is no slower than rush hour.
+- **The timetable loads in 5–7 seconds** and takes about 105 MB of memory.
+- **The answers are right:** all 2,000 searches match a search without any of the router's shortcuts.
+
+## Latency
+
+1,000 different trips per departure time, one at a time, on Wednesday 2026-12-09:
+
+| Departure | p50 | p95 | p99 | Max | Mean |
+|---|---|---|---|---|---|
+| 08:00, rush hour | 3.43 ms | 6.46 ms | 8.42 ms | 16.83 ms | 3.46 ms |
+| 22:30, late evening | 3.52 ms | 6.80 ms | 8.13 ms | 10.02 ms | 3.52 ms |
+
+This is one of six runs that day. Over all of them, p50 was 3.2–4.0 ms, p95 6.1–7.8 ms and the maximum 8.7–28.7 ms.
+
+- **Trips:** each end is a random point within about 400 m of a random stop, from a fixed seed, so every run uses the same ones. All of them had at least one journey, and 1.7–1.8 on average.
+- **What is timed:** the whole search, from two coordinates to finished journeys with legs. It doesn't include HTTP or JSON.
+- **Warm-up:** each set of trips runs once before it is measured. The first query after startup takes 55–100 ms, because .NET is still compiling the code and the day's trips are being indexed.
+
+### Typical trips (BenchmarkDotNet)
+
+| Trip | Departure | Mean | Standard deviation | Allocated |
+|---|---|---|---|---|
+| Union → Finch station | 08:00 | 1.71 ms | 0.07 ms | 1.2 KB |
+| Union → Finch station | 22:30 | 1.88 ms | 0.07 ms | 1.2 KB |
+| Scarborough Town Centre → Cloverdale Mall | 08:00 | 6.84 ms | 0.57 ms | 3.0 KB |
+| Scarborough Town Centre → Cloverdale Mall | 22:30 | 5.47 ms | 0.10 ms | 3.0 KB |
+
+## Loading and memory
+
+| | |
+|---|---|
+| Timetable | 9,462 stops, 104,040 trips, 3,119 patterns, 3,339,805 stop times, 100,886 footpaths |
+| Load time, from PostgreSQL to ready | 4.5–7.4 s |
+| Timetable in memory | 104 MB, and 107 MB after the queries |
+| Peak memory of the benchmark process | about 190 MB |
+| API container, after loading | about 250 MB |
+| API container, after a feed swap under load | about 330 MB |
+
+**Feed swap:** 4 clients sent requests without a pause while `import-gtfs --force` ran and the API switched to the new feed. All 39,446 requests succeeded with the same answer.
+
+## Correctness on real data
+
+The `verify` command repeats the 2,000 searches with a much simpler one that rides every trip of three days in each round. All 3,464 journeys had the same arrival times and transfers.
+
+It runs on the loaded timetable, so it checks the search and not the import. Unit tests cover building the timetable, and compare the router with a search that tries everything on thousands of small random networks.
+
+## Machine
+
+- AMD Ryzen 7 5700U laptop (8 cores, 16 threads), 16 GB RAM, Windows 11, **on battery power**.
+- Everything ran in Linux containers on Docker Desktop (WSL 2, 7.4 GB of memory), because Smart App Control blocked the benchmark program on Windows. There are no native Windows numbers.
+- .NET 10.0.16 on Ubuntu 24.04 (`mcr.microsoft.com/dotnet/sdk:10.0`), PostgreSQL 17 in the container next to it.
+
+## Not measured
+
+- Many different queries at the same time. The feed swap test had 4 clients, but all asked for the same trip.
+- Searches with live delays, which don't exist yet.
+
+## Running it again
+
+The database must be running with a feed imported. When the feed no longer covers 2026-12-09, change `Departures` in [RealTimetable.cs](../server/benchmarks/Commute.Benchmarks/RealTimetable.cs).
+
+```bash
+# From server/
+dotnet run -c Release --project benchmarks/Commute.Benchmarks -- latency
+dotnet run -c Release --project benchmarks/Commute.Benchmarks -- verify
+dotnet run -c Release --project benchmarks/Commute.Benchmarks -- --filter "*"   # BenchmarkDotNet
+```
+
+If Smart App Control blocks it, run it in a container (PowerShell, from `server/`):
+
+```powershell
+docker run --rm --network commute_default -v "${PWD}:/src:ro" -e "ConnectionStrings__commutedb=Host=db;Database=commutedb;Username=postgres;Password=postgres" mcr.microsoft.com/dotnet/sdk:10.0 bash -c "mkdir /w && cd /src && tar --exclude=bin --exclude=obj -cf - . | tar -xf - -C /w && cd /w/benchmarks/Commute.Benchmarks && dotnet run -c Release -- latency"
+```
