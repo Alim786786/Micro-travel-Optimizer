@@ -1,0 +1,56 @@
+# Runs the whole stack without .NET or Aspire installed: docker compose up --build
+# For local development only: the database uses a default password and every port is bound to this machine.
+name: commute
+
+x-database: &database
+  ConnectionStrings__commutedb: Host=db;Port=5432;Database=commutedb;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres};GSS Encryption Mode=Disable
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_DB: commutedb
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, because the first-run setup server only listens on the Unix socket
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "commutedb"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: server
+      args:
+        PROJECT: Commute.Api
+    environment:
+      <<: *database
+      Database__MigrateOnStartup: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: server
+      args:
+        PROJECT: Commute.Worker
+    environment:
+      <<: *database
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: web
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  pgdata:
