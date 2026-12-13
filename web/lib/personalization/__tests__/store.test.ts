@@ -16,6 +16,9 @@ Object.defineProperty(global, 'localStorage', {
   writable: true
 })
 
+// The code under test returns early when `window` is undefined (server-side rendering)
+vi.stubGlobal('window', { localStorage: localStorageMock })
+
 describe('Personalization Store', () => {
   beforeEach(() => {
     vi.clearAllMocks()

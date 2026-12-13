@@ -21,13 +21,14 @@ describe('Scoring Personalization', () => {
 
   describe('applyPersonalization', () => {
     it('should return original score when personalization is disabled', async () => {
-      // Temporarily override the config
-      const originalConfig = await import('../../config')
+      // scoring.ts reads the flag at import time, so load a fresh copy with the flag off
+      vi.resetModules()
       vi.doMock('../../config', () => ({
         PERSONALIZATION_ENABLED: false
       }))
+      const { applyPersonalization: applyWithFlagOff } = await import('../../scoring')
 
-      const result = applyPersonalization(100, 'transit', 2000)
+      const result = applyWithFlagOff(100, 'transit', 2000)
       
       expect(result).toBe(100)
       expect(mockGetModeWeight).not.toHaveBeenCalled()
