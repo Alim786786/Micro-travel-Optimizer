@@ -42,7 +42,7 @@ web/                         Next.js app
   lib/optimize/matrix.ts     haversine travel-time estimates
   lib/geocoding.ts           hardcoded Toronto keyword lookup (no network)
   lib/routing/{index,ors}.ts RoutingProvider impl (not used by the planner)
-  lib/replicate.ts           rule-based parser (used) + Replicate explainPlan (unused)
+  lib/parser.ts              rule-based text parser
   lib/scoring.ts             personalization hook + PreferenceScorer
   lib/personalization/       localStorage telemetry + Laplace-smoothed mode weights
   lib/__tests__/             core tests (parse, plan, optimize)
@@ -58,13 +58,13 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 
 ### 2.2 What actually happens when you click "Plan My Day"
 
-1. `/api/parse` runs the regex parser in `lib/replicate.ts` (`parseConstraints`). It **does not call Replicate or any LLM.** It understands only a narrow set of phrasings ("from X at …", "pick up … at X around …", "then X for …", "home near X by …"). Every stop gets `service_min: 20`; "for N minutes" is not parsed.
+1. `/api/parse` runs the regex parser in `lib/parser.ts` (`parseConstraints`). It **does not call any LLM.** It understands only a narrow set of phrasings ("from X at …", "pick up … at X around …", "then X for …", "home near X by …"). Every stop gets `service_min: 20`; "for N minutes" is not parsed.
 2. `/api/plan` calls `planRoute()` in `lib/optimize/plan.ts`:
    - Geocodes each stop with `GeocodingService`, which matches keywords from a hardcoded Toronto list. **Any unknown place is silently placed in downtown Toronto (43.6532, -79.3832).**
    - Builds a travel-time matrix from straight-line distance (`matrix.ts`): distance × 1.3 detour factor ÷ speed (drive 30 km/h, walk 5 km/h, **transit 20 km/h + 5 min wait**). **There is no real transit data anywhere.**
    - Runs `greedyOptimize` three times: the main plan, a "faster" plan (all legs forced to drive) and a "cheaper" plan (all legs forced to transit).
    - **2-opt is never called.**
-3. `/api/explain` returns a fixed template string (`generateFallbackExplanation`). `explainPlan` in `lib/replicate.ts` (Replicate/Mistral) is imported but never called. A `Replicate` client is still constructed when the module loads.
+3. `/api/explain` returns a fixed template string (`generateFallbackExplanation`). No LLM is involved.
 4. `MapView` **geocodes every stop again in the browser** with the same keyword list. It draws straight lines between markers in *input* order, then adds any plan stops not already shown. The line does not follow the optimized order and does not use the coordinates the planner used.
 
 > Note: an earlier description of this repo said `/api/plan` returns hardcoded 30/20-minute legs (`createFallbackPlan`, `createFasterPlan`) and that `buildTravelMatrix` was never called. That was true before commit `d6c9550` (2026-12-11), which deleted that code and wired `greedyOptimize` + `buildStraightLineMatrix` into `/api/plan`. The ORS provider in `lib/routing/` is still not used by the planner.
@@ -84,9 +84,8 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 - **Personalization weights look inverted.** `applyPersonalization` multiplies a leg's score by a *higher* weight for preferred modes, but greedy picks the *lowest* score. It has no effect while the weights are always neutral; fix it before making personalization work.
 - **Short-walk preference needs telemetry.** `computeModeWeights` returns neutral weights early when there is no telemetry, before it applies the short-walk preference. The test for it is marked `it.fails` in `model-shortwalk.test.ts`; turn it back into `it` when you fix this.
 - **Log noise:** `getPrefStats` in `store.ts` has no `typeof window` guard, so every `/api/plan` request logs `localStorage is not defined` many times on the server. The result is still correct (neutral weights).
-- **Unused dependency:** `replicate` (imported but its calls are dead).
 - **Vulnerable npm packages:** `npm audit` reports known issues, including a critical one in `next` 14.0.0 (a fix is available within 14.2.x). Not addressed yet; do it before any deployment.
-- **Leaked token in git history:** commits `5851ec8` and `c7da5b8` contain a `REPLICATE_API_TOKEN` and are on `origin/main`. Treat it as compromised; the user has been told to revoke it.
+- **Old token in git history:** early commits contain a `REPLICATE_API_TOKEN`. The user confirmed on 2026-12-12 that it has expired, so history was left as is. Replicate is no longer used.
 
 ### 2.4 Test baseline (2026-12-12, end of phase 1)
 
@@ -101,7 +100,6 @@ Much of `README.md` is not true today:
 
 - "Production Ready" badge, "95%+ code coverage", "1000+ concurrent users", "70% fewer API calls via caching"
 - drag-and-drop editing, edge runtime
-- Replicate "AI-powered" parsing and explanations (both are rule-based today)
 - `CONTRIBUTING.md` and `LICENSE` (neither file exists)
 - personalization that "affects planning immediately"
 
@@ -200,7 +198,7 @@ Changing the contract:
    - **Geocoding:** match TTC stop names first (GTFS `stops` in PostGIS). Then try **Nominatim**, which must be cached (persist results), globally rate-limited to **at most 1 request per second**, and sent with a real identifying `User-Agent` (app name + contact from config, never a personal email hardcoded in source). If both fail, return an explicit "couldn't locate X" feasibility note. **Never silently default to downtown.**
    - **Walk/drive times:** use the OpenRouteService free tier only if `ORS_API_KEY` is set. Otherwise use haversine estimates (the current constants in `lib/optimize/matrix.ts` are the starting point). ORS has daily and per-minute quotas, so cache results and prefer its matrix endpoint for N×N.
    - **LLM:** `Microsoft.Extensions.AI` `IChatClient`, with **Ollama by default** (configurable model and endpoint). The rule-based parser and template explainer are **always available**, used when the LLM is off, times out or returns invalid output.
-   - **Removed:** Mapbox is gone (phase 1). The `replicate` package goes in phase 7. Don't add new usages of either.
+   - **Removed:** Mapbox and Replicate (both in phase 1). Don't add them back. The user plans to use a different AI model; phase 7 adds it behind `IChatClient`.
 2. **Every external dependency sits behind an interface with a working fallback.** The app must start and produce a plan with **zero API keys and no network beyond localhost** (degraded, clearly labelled). Leg `notes` say when a time is estimated or scheduled rather than live.
 3. **Preserve the frontend API contract** (section 4) unless a change is explicitly required. If it changes, update the frontend in the same session.
 4. **Never claim features in the README that don't exist.** When you add a feature, update the README only after it works and is tested. When you notice a false claim, remove it.
@@ -318,9 +316,9 @@ Do phases in order. Each phase ends with a green build and tests, an updated sec
 ### Phase 7: AI layer
 
 - **Interfaces:** `IConstraintParser` and `IPlanExplainer` on `Microsoft.Extensions.AI` `IChatClient`. Ollama is the default; it is configurable, and can be turned off.
-- **Parsing:** use structured output, validated against the contract DTOs. On any failure or timeout, fall back to the rule-based parser, which is ported from `lib/replicate.ts` along with its tests and also parses "for N minutes".
+- **Parsing:** use structured output, validated against the contract DTOs. On any failure or timeout, fall back to the rule-based parser, which is ported from `lib/parser.ts` along with its tests and also parses "for N minutes".
 - **Explanations:** grounded strictly in the computed plan and live alerts. The LLM never invents times, stops or routes. The template explainer is the fallback.
-- **Frontend:** proxy `/api/parse` and `/api/explain` to the backend. Delete `lib/replicate.ts`'s Replicate code and the `replicate` dependency.
+- **Frontend:** proxy `/api/parse` and `/api/explain` to the backend. Delete `lib/parser.ts` once the C# port passes its tests.
 - **Done when:** tests pass with a fake `IChatClient`, and the app works with Ollama on and off.
 
 ### Phase 8: Polish + deploy

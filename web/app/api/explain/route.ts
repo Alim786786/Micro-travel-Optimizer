@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { explainPlan } from '../../../lib/replicate'
 
 export async function POST(request: NextRequest) {
   try {

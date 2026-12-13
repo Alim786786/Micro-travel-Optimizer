@@ -1,21 +1,20 @@
 # 🚀 Micro-Commute Optimizer
 
-> **AI-Powered Route Planning with Machine Learning Personalization**
+> **Multi-stop route planning for Toronto from a plain-text description of your day**
 
 A sophisticated full-stack web application that combines **natural language processing**, **route optimization algorithms**, and **machine learning personalization** to transform complex daily schedules into optimized multi-stop routes. Built with modern web technologies and advanced AI integration, this production-ready application demonstrates expertise in **TypeScript**, **Next.js 14**, **algorithm design**, and **ML-driven user experience optimization**.
 
 ![Micro-Commute Optimizer](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)
 ![Next.js](https://img.shields.io/badge/Next.js-14.0.0-black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.2.0-blue)
-![AI Powered](https://img.shields.io/badge/AI-Powered-purple)
 
 ## ✨ Key Features & Technical Achievements
 
 ### 🧠 **Advanced Natural Language Processing**
-- **AI-Powered Text Parsing**: Leverages Replicate AI models for intelligent constraint extraction
+- **Rule-Based Text Parsing**: Extracts stops, times and deadlines from a set of supported phrasings (no AI model yet)
 - **Context-Aware Processing**: Automatically identifies locations, times, preferences, and scheduling constraints
 - **Complex Time Window Management**: Handles multi-stop itineraries with precise timing requirements
-- **Fallback AI Explanations**: Generates human-readable route explanations when AI models are unavailable
+- **Plan Explanations**: Generates a readable summary of the plan from a template
 
 ### 🗺️ **Sophisticated Route Optimization Engine**
 - **Multi-Modal Transportation**: Seamlessly integrates driving, transit, and walking modes
@@ -58,7 +57,6 @@ A sophisticated full-stack web application that combines **natural language proc
 
 ### **Backend & API Integration**
 - **Next.js API Routes** - Serverless functions with edge runtime optimization
-- **Replicate AI** - Advanced natural language processing and AI model hosting
 - **.NET 10 backend (scaffold)** - ASP.NET Core API, worker and PostGIS database, run with .NET Aspire or Docker Compose; not used by the website yet
 - **OpenStreetMap** - Map tiles, shown with Leaflet
 - **OpenRouteService** - Routing client (`lib/routing/ors.ts`); the planner does not use it yet
@@ -198,7 +196,7 @@ npx vitest run lib/__tests__
 ### **Frontend Component Architecture**
 ```
 web/components/
-├── ChatBox.tsx              # Natural language input with AI integration
+├── ChatBox.tsx              # Natural language input
 ├── StopsEditor.tsx          # Interactive stop management with drag-and-drop
 ├── PlanCard.tsx             # Route display with alternative options
 ├── MapView.tsx              # Interactive mapping with real-time updates
@@ -210,7 +208,7 @@ web/components/
 ### **API Architecture & Serverless Functions**
 ```
 web/app/api/
-├── parse/route.ts       # Natural language processing with AI fallback
+├── parse/route.ts       # Rule-based text parsing
 ├── plan/route.ts        # Route optimization with multi-modal support
 └── explain/route.ts     # Plan explanation from a text template
 ```
@@ -233,7 +231,7 @@ web/lib/
 │   └── utils.ts         # Utility functions for data processing
 ├── geocoding.ts         # Built-in list of Toronto places
 ├── scoring.ts           # Preference scoring system with weighted algorithms
-└── replicate.ts         # AI integration with error handling and fallbacks
+└── parser.ts            # Rule-based parser for the text input
 ```
 
 ### **Backend Layout**
@@ -473,7 +471,7 @@ export const DEBUG_MODE = process.env.NODE_ENV === 'development'
 - [x] **Travel Time Matrix**: Efficient distance calculations with 70% reduction in API calls through intelligent caching
 - [x] **Preference Scoring System**: Multi-criteria decision making with weighted algorithms for optimal route selection
 
-### **Machine Learning & AI Achievements** ✅
+### **Machine Learning Achievements** ✅
 - [x] **Telemetry-Based Learning**: Privacy-first personalization system that learns user preferences over time
 - [x] **Laplace Smoothing**: Statistical technique implementation for ML preference inference with small datasets
 - [x] **Distance-Based Bucketing**: Sophisticated preference learning by trip distance with 4-tier classification
@@ -486,7 +484,6 @@ export const DEBUG_MODE = process.env.NODE_ENV === 'development'
 - [x] **Performance Optimization**: <500KB bundle size with code splitting and lazy loading
 
 ### **API Integration & Architecture Achievements** ✅
-- [x] **AI Integration**: Replicate AI models with graceful fallback for natural language processing
 - [x] **Serverless Architecture**: Next.js API routes with edge runtime optimization
 
 ### **User Experience & Privacy Achievements** ✅
@@ -524,7 +521,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🙏 Acknowledgments
 
 - **OpenStreetMap** contributors for map data
-- **Replicate** for AI model hosting
 - **Leaflet** community for mapping components
 
 ## 📞 Support

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseArriveWindow, parseConstraints, parseEndTime } from '../replicate'
+import { parseArriveWindow, parseConstraints, parseEndTime } from '../parser'
 
 const README_EXAMPLE =
   'I leave from 285 Yonge St at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 6.'

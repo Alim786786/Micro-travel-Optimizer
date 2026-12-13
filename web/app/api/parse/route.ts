@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { parseConstraints } from '../../../lib/replicate'
+import { parseConstraints } from '../../../lib/parser'
 import { Constraint } from '../../../lib/schema'
 
 export async function POST(request: NextRequest) {
@@ -13,7 +13,6 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    // Parse constraints using Replicate
     const rawConstraints = await parseConstraints(text)
     
     // Validate with Zod schema

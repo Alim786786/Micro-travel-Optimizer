@@ -1,9 +1,4 @@
-import Replicate from 'replicate'
 import { formatTime, parseTime } from './schema'
-
-const replicate = new Replicate({
-  auth: process.env.REPLICATE_API_TOKEN,
-})
 
 // Matches "6", "6:30", "6pm", "6:30 p.m."; groups are hours, minutes, a|p
 const TIME = String.raw`(\d{1,2})(?::(\d{2}))?(?!\d)\s*(?:([ap])\.?m\b\.?)?`
@@ -53,8 +48,7 @@ export function parseArriveWindow(clause: string, startAfter: string | null): [s
 }
 
 export async function parseConstraints(text: string): Promise<any> {
-  // Fallback parser for when Replicate is not available
-  console.log('Using fallback parser for:', text)
+  console.log('Parsing:', text)
   
   // Simple regex-based parsing for common patterns
   const constraints: any = {
@@ -149,29 +143,4 @@ export async function parseConstraints(text: string): Promise<any> {
 
   console.log('Parsed constraints:', JSON.stringify(constraints, null, 2))
   return constraints
-}
-
-export async function explainPlan(plan: any, constraints: any): Promise<string> {
-  const prompt = `Summarize the commuter's plan: (1) 1-paragraph overview with total time & #stops; (2) bulleted step-by-step with ETAs and label 'tight' if <5 min slack; (3) one Faster and one Cheaper alternative with 1–2 concrete changes; (4) gentle warning if must_end_by may be missed. Output plain text.
-
-Plan: ${JSON.stringify(plan, null, 2)}
-Constraints: ${JSON.stringify(constraints, null, 2)}`
-
-  try {
-    const output = await replicate.run(
-      "mistralai/mistral-7b-instruct-v0.1",
-      {
-        input: {
-          prompt,
-          max_tokens: 1500,
-          temperature: 0.3,
-        }
-      }
-    ) as string[]
-
-    return output.join('')
-  } catch (error) {
-    console.error('Replicate explanation error:', error)
-    return 'Unable to generate explanation at this time.'
-  }
 }

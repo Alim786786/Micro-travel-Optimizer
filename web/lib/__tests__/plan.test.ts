@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { greedyOptimize } from '../optimize/greedy'
 import { buildStraightLineMatrix, estimateTravelMinutes, haversineKm } from '../optimize/matrix'
 import { planRoute } from '../optimize/plan'
-import { parseConstraints } from '../replicate'
+import { parseConstraints } from '../parser'
 import { Constraint, parseTime } from '../schema'
 import { GeocodingService } from '../geocoding'
 
