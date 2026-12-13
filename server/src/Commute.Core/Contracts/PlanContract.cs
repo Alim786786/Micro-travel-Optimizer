@@ -23,6 +23,14 @@ public enum DriveWith
     [JsonStringEnumMemberName("ride_service")] RideService,
 }
 
+[JsonConverter(typeof(ContractEnumConverter<StepTiming>))]
+public enum StepTiming
+{
+    /// <summary>The departure is a current prediction by the TTC.</summary>
+    [JsonStringEnumMemberName("live")] Live,
+    [JsonStringEnumMemberName("scheduled")] Scheduled,
+}
+
 public sealed record PlanRequest
 {
     [JsonPropertyName("constraints")] public required Constraint Constraints { get; init; }
@@ -93,6 +101,15 @@ public sealed record Step
     /// <summary>Only for rides, like <see cref="Headsign"/>.</summary>
     [JsonPropertyName("route")] public StepRoute? Route { get; init; }
     [JsonPropertyName("headsign")] public string? Headsign { get; init; }
+
+    /// <summary>What <see cref="DepartTime"/> is based on. Only for rides.</summary>
+    [JsonPropertyName("timing")] public StepTiming? Timing { get; init; }
+
+    /// <summary>
+    /// How late the departure is compared to the timetable, negative when early. A scheduled ride only has it when the
+    /// trip is already known to be late. It is included in the times.
+    /// </summary>
+    [JsonPropertyName("delay_min")] public int? DelayMinutes { get; init; }
 
     /// <summary>[longitude, latitude] pairs, as in GeoJSON. Only for rides in the main plan.</summary>
     [JsonPropertyName("geometry")] public IReadOnlyList<double[]>? Geometry { get; init; }

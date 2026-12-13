@@ -20,6 +20,12 @@ public sealed class PlannerOptions
     /// <summary>An assumption: real prices run from free to more than double this downtown.</summary>
     public double ParkingPerHour { get; set; } = 4;
 
+    /// <summary>
+    /// Routes whose predictions are in the subway's live feed; those of all others are in the surface feed. The route
+    /// type doesn't tell: lines 5 and 6 are streetcars in GTFS.
+    /// </summary>
+    public string[] SubwayFeedRoutes { get; set; } = ["1", "2", "4", "5", "6"];
+
     public RideServiceOptions RideService { get; set; } = new();
     public DrivingOptions Driving { get; set; } = new();
 }

@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using Commute.Core.Contracts;
 using Commute.Core.Geocoding;
 using Commute.Core.Transit;
+using Commute.Core.Transit.Live;
 
 namespace Commute.Core.Planning;
 
@@ -70,6 +72,8 @@ public sealed class TripPlanner(
             stops.ConvertAll(stop => (stop.Open, stop.Close)),
             request.Preferences?.AvoidHighways ?? false,
             GetTransitProblem(feed, clock.ToTime(start)),
+            now,
+            feed?.Live?.Feeds ?? ImmutableHashSet<LiveFeed>.Empty,
             notes);
         var plan = writer.Write(result.Best, await PrepareDrawingAsync(result.Best, feed, cancellationToken));
         return new PlanWithAlternatives
@@ -182,7 +186,7 @@ public sealed class TripPlanner(
     {
         ITravelTimeProvider[] providers =
         [
-            new TransitTravelTimeProvider(feed?.Router),
+            new TransitTravelTimeProvider(feed?.Router, feed?.Live),
             new WalkTravelTimeProvider(streets),
             new DriveTravelTimeProvider(streets, options.Driving),
         ];

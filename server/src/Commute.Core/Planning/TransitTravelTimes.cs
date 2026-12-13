@@ -1,5 +1,6 @@
 using Commute.Core.Contracts;
 using Commute.Core.Transit;
+using Commute.Core.Transit.Live;
 
 namespace Commute.Core.Planning;
 
@@ -8,13 +9,14 @@ namespace Commute.Core.Planning;
 /// changes from minute to minute. Without a timetable for the date it guesses from the distance.
 /// </summary>
 /// <param name="router">Null when no feed is loaded.</param>
-public sealed class TransitTravelTimeProvider(RaptorRouter? router) : ITravelTimeProvider
+/// <param name="live">Current delays, or null to use the published times.</param>
+public sealed class TransitTravelTimeProvider(RaptorRouter? router, LiveTimetable? live = null) : ITravelTimeProvider
 {
     public Task<ITravelTimes> PrepareAsync(IReadOnlyList<GeoPoint> points, CancellationToken cancellationToken) =>
-        Task.FromResult<ITravelTimes>(new TransitTravelTimes(router, points));
+        Task.FromResult<ITravelTimes>(new TransitTravelTimes(router, live, points));
 }
 
-internal sealed class TransitTravelTimes(RaptorRouter? router, IReadOnlyList<GeoPoint> points) : ITravelTimes
+internal sealed class TransitTravelTimes(RaptorRouter? router, LiveTimetable? live, IReadOnlyList<GeoPoint> points) : ITravelTimes
 {
     /// <summary>
     /// The router also returns journeys that arrive hours later with a transfer less. Beyond this nobody wants them.
@@ -57,7 +59,7 @@ internal sealed class TransitTravelTimes(RaptorRouter? router, IReadOnlyList<Geo
         }
 
         SearchCount++;
-        var journeys = router.FindJourneys(from, to, departAt);
+        var journeys = router.FindJourneys(from, to, departAt, live);
         if (journeys.Count == 0)
         {
             return new Answer(departAt, departAt, []);

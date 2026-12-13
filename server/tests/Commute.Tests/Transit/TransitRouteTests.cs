@@ -57,7 +57,7 @@ public sealed class TransitRouteTests(PostgisFixture postgis) : IClassFixture<Po
                 {
                   "mode": "transit",
                   "route": { "id": "9", "shortName": "9", "longName": "Line \"Nine\", Downtown", "type": 1, "color": "#D5C82B", "textColor": "#000000" },
-                  "headsign": "Downtown", "tripId": "T1",
+                  "headsign": "Downtown", "tripId": "T1", "timing": "scheduled", "delayMinutes": null,
                   "from": { "stopId": "A", "name": "First St, North Side", "lat": 43.65, "lon": -79.38 },
                   "to": { "stopId": "FAR", "name": "Far Away", "lat": 43.7, "lon": -79.38 },
                   "departAt": "2026-12-09T08:00:30-05:00", "arriveAt": "2026-12-09T08:20:00-05:00"

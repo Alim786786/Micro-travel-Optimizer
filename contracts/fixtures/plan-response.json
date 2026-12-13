@@ -8,7 +8,7 @@
         "depart_time": "14:41",
         "arrive_time": "15:06",
         "minutes": 25,
-        "notes": "Public transit • Scheduled times, not live",
+        "notes": "TTC 1 • Live times",
         "cost": 3.3,
         "transfers": 0,
         "estimated": false,
@@ -35,6 +35,8 @@
               "text_color": "#000000"
             },
             "headsign": "Finch",
+            "timing": "live",
+            "delay_min": 3,
             "geometry": [[-79.3809, 43.6565], [-79.3379, 43.681]]
           }
         ]

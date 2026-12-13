@@ -2,6 +2,7 @@ using Commute.Core.Contracts;
 using Commute.Core.Geocoding;
 using Commute.Core.Planning;
 using Commute.Core.Transit;
+using Commute.Core.Transit.Live;
 using Commute.Tests.Geocoding;
 using Commute.Tests.Transit;
 
@@ -189,6 +190,58 @@ public sealed class TripPlannerTests
         Assert.All(result.Alternatives.Faster?.Legs ?? [], other => Assert.Null(other.Steps));
     }
 
+    [Theory]
+    [InlineData("501 live 3, 502 live 0", "Live times", "live 3, live 0")]
+    [InlineData("501 live 2", "Live times for 501 • Scheduled times for 502", "live 2, scheduled ")]
+    [InlineData("501 live -2, 502 guess 4", "Live times for 501 • 502 is running about 4 min late", "live -2, scheduled 4")]
+    [InlineData("", "Scheduled times, not live", "scheduled , scheduled ")]
+    public async Task Says_which_rides_have_live_times(string delays, string expectedNotes, string expectedSteps)
+    {
+        // It is 10:30, so both could have live times
+        TripDelay[] trips = [.. delays.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(text =>
+        {
+            var parts = text.Split(' ');
+            var seconds = int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) * 60;
+            return new TripDelay(parts[0], new DateOnly(2026, 12, 13), [seconds, seconds], [parts[1] == "live", false]);
+        })];
+
+        var result = await PlanAsync(TwoRides(), TwoRidesNetwork, live: (trips, [LiveFeed.Surface, LiveFeed.Subway]));
+
+        var leg = Assert.Single(result.Plan.Legs);
+        Assert.Equal($"TTC 501, then 502 • {expectedNotes}", leg.Notes);
+        Assert.Equal(expectedSteps, string.Join(", ", leg.Steps!.Select(step => $"{step.Timing!.Value.ToString().ToLowerInvariant()} {step.DelayMinutes}")));
+        Assert.Null(result.FeasibilityNotes);
+    }
+
+    [Theory]
+    [InlineData("10:30", "", "Live TTC data isn't available right now, so this plan uses scheduled times")]
+    [InlineData("10:30", "Surface", "Live data for the subway isn't available right now, so this plan uses scheduled times for it")]
+    [InlineData("10:30", "Subway", "Live data for buses and streetcars isn't available right now, so this plan uses scheduled times for them")]
+    [InlineData("10:30", "Surface Subway", null)]
+    [InlineData("11:30", "", null)] // The TTC doesn't predict that far ahead anyway
+    public async Task Says_so_when_live_data_is_missing(string start, string feeds, string? note)
+    {
+        LiveFeed[] available = [.. feeds.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Enum.Parse<LiveFeed>)];
+
+        var result = await PlanAsync(
+            TwoRides() with { StartAfter = start }, TwoRidesNetwork, live: available.Length > 0 ? ([], available) : null);
+
+        Assert.Equal(note is null ? null : [note], result.FeasibilityNotes);
+    }
+
+    // 502 is a subway line in these tests
+    private static TestNetwork TwoRidesNetwork => new TestNetwork().FarApart("A", "B", "C")
+        .AddTrip("501", "A 10:40, B 10:50").AddTrip("502", "B 10:55, C 11:05")
+        .AddTrip("501-later", "A 11:40, B 11:50").AddTrip("502-later", "B 11:55, C 12:05");
+
+    private static Constraint TwoRides() => new()
+    {
+        StartAfter = "10:30",
+        Origin = At("Here", 0),
+        Stops = [StopAt("There", 10)],
+        Preferences = new Preferences { ModePriority = [TravelMode.Transit] },
+    };
+
     [Fact]
     public async Task Transit_outside_the_dates_of_the_timetable_is_an_estimate()
     {
@@ -278,12 +331,21 @@ public sealed class TripPlannerTests
         return new Stop { Name = name, Lat = point.Lat, Lon = point.Lon };
     }
 
-    private static Task<PlanWithAlternatives> PlanAsync(Constraint request, TestNetwork? network = null, IShapeSource? shapes = null)
+    private static Task<PlanWithAlternatives> PlanAsync(
+        Constraint request,
+        TestNetwork? network = null,
+        IShapeSource? shapes = null,
+        (TripDelay[] Trips, LiveFeed[] Feeds)? live = null)
     {
-        var options = new PlannerOptions();
+        var options = new PlannerOptions { SubwayFeedRoutes = ["route-502", "route-502-later"] };
         var planner = new TripPlanner(
             new PlaceLocator(Toronto), new StraightLineStreetRouter(options.Driving), shapes ?? new FakeShapes(), options, new SundayMorning());
         var feed = network is null ? null : new LoadedTimetable(1, new RaptorRouter(network.Build()), new TransitPlaces([], []));
+        if (live is var (trips, feeds))
+        {
+            feed = feed! with { Live = LiveTimetable.Create(feed.Router, trips, feeds.ToHashSet(), new DateOnly(2026, 12, 13)) };
+        }
+
         return planner.PlanAsync(PlanInput.TryRead(request, out _)!, feed, TestContext.Current.CancellationToken);
     }
 

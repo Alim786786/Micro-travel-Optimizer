@@ -1,6 +1,7 @@
 using System.Globalization;
 using Commute.Core.Contracts;
 using Commute.Core.Transit;
+using Commute.Core.Transit.Live;
 
 namespace Commute.Core.Planning;
 
@@ -8,6 +9,8 @@ namespace Commute.Core.Planning;
 /// <param name="stops">The stops of the problem, located.</param>
 /// <param name="windows">What the user asked for at each of these stops.</param>
 /// <param name="transitProblem">Why transit times are guesses, or null when they come from the timetable.</param>
+/// <param name="now">For knowing which rides could have live times.</param>
+/// <param name="liveFeeds">The live feeds that the schedule used.</param>
 /// <param name="notes">About the request, so the same for every plan.</param>
 internal sealed class PlanWriter(
     RouteProblem problem,
@@ -18,9 +21,14 @@ internal sealed class PlanWriter(
     IReadOnlyList<(TimeOnly? Open, TimeOnly? Close)> windows,
     bool avoidHighways,
     string? transitProblem,
+    DateTimeOffset now,
+    IReadOnlySet<LiveFeed> liveFeeds,
     IReadOnlyList<string> notes)
 {
     private static readonly TimeSpan TightChange = TimeSpan.FromMinutes(2);
+
+    /// <summary>How far ahead the TTC predicts. Later rides have no live times, even when everything works.</summary>
+    private static readonly TimeSpan PredictionHorizon = TimeSpan.FromMinutes(30);
 
     /// <param name="drawRide">Finds the line of a ride on the map; null to leave the lines out.</param>
     public Plan Write(Schedule schedule, Func<RideLeg, IReadOnlyList<GeoPoint>>? drawRide = null)
@@ -86,7 +94,27 @@ internal sealed class PlanWriter(
         {
             yield return transitProblem;
         }
+
+        if (GetMissingFeeds(schedule) is { Count: > 0 } missing)
+        {
+            yield return missing.Count > 1
+                ? "Live TTC data isn't available right now, so this plan uses scheduled times"
+                : missing.Contains(LiveFeed.Subway)
+                    ? "Live data for the subway isn't available right now, so this plan uses scheduled times for it"
+                    : "Live data for buses and streetcars isn't available right now, so this plan uses scheduled times for them";
+        }
     }
+
+    /// <summary>The live feeds that would have had predictions for the rides of this schedule, but weren't available.</summary>
+    private HashSet<LiveFeed> GetMissingFeeds(Schedule schedule) =>
+    [
+        .. schedule.Legs
+            .SelectMany(visit => visit.Option!.Journey?.Legs ?? [])
+            .OfType<RideLeg>()
+            .Where(ride => ride.DepartAt >= now && ride.DepartAt <= now + PredictionHorizon)
+            .Select(ride => options.SubwayFeedRoutes.Contains(ride.Route.Id) ? LiveFeed.Subway : LiveFeed.Surface)
+            .Where(feed => !liveFeeds.Contains(feed)),
+    ];
 
     private PlanLeg WriteLeg(Visit visit, StopRef from, StopRef to, Func<RideLeg, IReadOnlyList<GeoPoint>>? drawRide)
     {
@@ -115,7 +143,11 @@ internal sealed class PlanWriter(
         {
             case TravelMode.Transit when journey is not null:
                 yield return "TTC " + string.Join(", then ", journey.Legs.OfType<RideLeg>().Select(Name));
-                yield return "Scheduled times, not live";
+                foreach (var timing in GetTimings(journey))
+                {
+                    yield return timing;
+                }
+
                 foreach (var change in GetTightChanges(journey))
                 {
                     yield return change;
@@ -159,6 +191,34 @@ internal sealed class PlanWriter(
         }
     }
 
+    /// <summary>Which rides have a predicted departure, and which a scheduled one.</summary>
+    private static IEnumerable<string> GetTimings(Journey journey)
+    {
+        List<RideLeg> rides = [.. journey.Legs.OfType<RideLeg>()];
+        var live = rides.FindAll(ride => ride.Timing.IsLive);
+        if (live.Count > 0)
+        {
+            yield return live.Count == rides.Count ? "Live times" : $"Live times for {Names(live)}";
+        }
+
+        // No prediction for the stop yet, but the trip is already late somewhere before it
+        foreach (var ride in rides.Where(ride => !ride.Timing.IsLive && DelayMinutes(ride) != 0))
+        {
+            var minutes = DelayMinutes(ride);
+            yield return $"{Name(ride)} is running about {Math.Abs(minutes)} min {(minutes > 0 ? "late" : "early")}";
+        }
+
+        var scheduled = rides.FindAll(ride => !ride.Timing.IsLive && DelayMinutes(ride) == 0);
+        if (scheduled.Count > 0)
+        {
+            yield return scheduled.Count == rides.Count ? "Scheduled times, not live" : $"Scheduled times for {Names(scheduled)}";
+        }
+
+        static string Names(IEnumerable<RideLeg> rides) => string.Join(" and ", rides.Select(Name).Distinct());
+    }
+
+    private static int DelayMinutes(RideLeg ride) => (int)Math.Round(ride.Timing.Delay.TotalMinutes, MidpointRounding.AwayFromZero);
+
     private static IEnumerable<string> GetTightChanges(Journey journey)
     {
         // Not the first ride: the walk to it is timed to arrive just then
@@ -188,6 +248,8 @@ internal sealed class PlanWriter(
                 ArriveTime = index == journey.Legs.Count - 1 ? arriveTime : clock.Format(leg.ArriveAt),
                 Route = ride is null ? null : ToStepRoute(ride.Route),
                 Headsign = ride?.Headsign,
+                Timing = ride is null ? null : ride.Timing.IsLive ? StepTiming.Live : StepTiming.Scheduled,
+                DelayMinutes = ride is not null && (ride.Timing.IsLive || DelayMinutes(ride) != 0) ? DelayMinutes(ride) : null,
                 Geometry = ride is null || drawRide is null
                     ? null
                     : [.. drawRide(ride).Select(point => new[] { Math.Round(point.Lon, 5), Math.Round(point.Lat, 5) })],

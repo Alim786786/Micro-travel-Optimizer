@@ -49,6 +49,8 @@ export const Step = z.object({
     text_color: z.string().optional(),
   }).optional(),
   headsign: z.string().optional(),
+  timing: z.enum(['live', 'scheduled']).optional(), // rides only; live = the TTC's current prediction of depart_time
+  delay_min: z.number().optional(), // late compared to the timetable (negative = early), included in the times
   geometry: z.array(z.tuple([z.number(), z.number()])).optional(), // [lon, lat], rides of the main plan only
 })
 
