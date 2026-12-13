@@ -22,6 +22,7 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
     public DbSet<GeocodingLookup> GeocodingLookups => Set<GeocodingLookup>();
     public DbSet<LiveSnapshot> LiveSnapshots => Set<LiveSnapshot>();
     public DbSet<LiveTripDelay> LiveTripDelays => Set<LiveTripDelay>();
+    public DbSet<LiveVehicle> LiveVehicles => Set<LiveVehicle>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -83,6 +84,12 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
         });
         modelBuilder.Entity<LiveTripDelay>().ToTable("trip_delays", RealtimeSchema)
             .HasKey(t => new { t.Feed, t.TripId, t.ServiceDate });
+        modelBuilder.Entity<LiveVehicle>(vehicle =>
+        {
+            vehicle.ToTable("vehicle_positions_latest", RealtimeSchema).HasKey(v => v.VehicleId);
+            vehicle.Property(v => v.Position).HasColumnType("geometry(Point,4326)");
+            vehicle.HasIndex(v => v.Position).HasMethod("gist");
+        });
 
         // snake_case columns, so hand-written SQL doesn't need quoting
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))

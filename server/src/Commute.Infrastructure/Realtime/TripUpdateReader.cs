@@ -9,9 +9,6 @@ namespace Commute.Infrastructure.Realtime;
 /// <summary>Reads the trips of a GTFS-Realtime feed.</summary>
 public static class TripUpdateReader
 {
-    public static DateTimeOffset GetTimestamp(FeedMessage message) =>
-        DateTimeOffset.FromUnixTimeSeconds((long)Math.Min(message.Header.Timestamp, uint.MaxValue));
-
     public static List<PredictedTrip> Read(FeedMessage message) =>
     [
         .. message.Entity

@@ -10,7 +10,7 @@ public enum PollResult
     /// <summary>The TTC hasn't made new data since the last poll.</summary>
     Unchanged,
 
-    /// <summary>A valid answer without any trips, which the subway feed gives now and then.</summary>
+    /// <summary>A valid answer without any data, which the subway feed gives now and then.</summary>
     Empty,
 
     /// <summary>There is no timetable to match the trips to.</summary>
@@ -40,13 +40,13 @@ public sealed class RealtimeMetrics
         _trips = meter.CreateGauge<int>("commute.realtime.trips", "{trip}", "Trips in the last snapshot, by outcome");
     }
 
-    public void RecordPoll(LiveFeed feed, PollResult result) =>
-        _polls.Add(1, new("feed", feed.ToString()), new("result", result.ToString()));
+    public void RecordPoll(string feed, PollResult result) =>
+        _polls.Add(1, new("feed", feed), new("result", result.ToString()));
 
-    public void RecordFeed(LiveFeed feed, TimeSpan lag, int entities)
+    public void RecordFeed(string feed, TimeSpan lag, int entities)
     {
-        _lag.Record(lag.TotalSeconds, new KeyValuePair<string, object?>("feed", feed.ToString()));
-        _entities.Record(entities, new KeyValuePair<string, object?>("feed", feed.ToString()));
+        _lag.Record(lag.TotalSeconds, new KeyValuePair<string, object?>("feed", feed));
+        _entities.Record(entities, new KeyValuePair<string, object?>("feed", feed));
     }
 
     public void RecordMatch(LiveFeed feed, MatchedFeed match)

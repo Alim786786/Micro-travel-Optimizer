@@ -1,7 +1,10 @@
+using NetTopologySuite.Geometries;
+
 namespace Commute.Infrastructure.Persistence;
 
-// The latest predictions of each live feed, already matched to the timetable. Every new snapshot replaces a feed's rows.
+// What the worker read from the TTC's live feeds.
 
+/// <summary>The latest predictions of one live feed, already matched to the timetable. Every new snapshot replaces it.</summary>
 public sealed class LiveSnapshot
 {
     /// <summary>"surface" or "subway".</summary>
@@ -17,6 +20,7 @@ public sealed class LiveSnapshot
     public required string Outcomes { get; set; }
 }
 
+/// <summary>A trip of a <see cref="LiveSnapshot"/>.</summary>
 public sealed class LiveTripDelay
 {
     public required string Feed { get; set; }
@@ -28,4 +32,19 @@ public sealed class LiveTripDelay
 
     /// <summary>Per stop, whether the delay is a prediction for that stop itself.</summary>
     public required bool[] IsLive { get; set; }
+}
+
+/// <summary>Where a bus or streetcar was last seen.</summary>
+public sealed class LiveVehicle
+{
+    public required string VehicleId { get; set; }
+    public required Point Position { get; set; }
+
+    /// <summary>Degrees clockwise from north.</summary>
+    public float? Bearing { get; set; }
+
+    /// <summary>Null when the vehicle isn't on a trip. Extra trips have one that the timetable doesn't know.</summary>
+    public string? TripId { get; set; }
+    public string? RouteId { get; set; }
+    public DateTimeOffset Timestamp { get; set; }
 }

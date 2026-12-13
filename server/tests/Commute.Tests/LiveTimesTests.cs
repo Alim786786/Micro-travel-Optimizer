@@ -1,19 +1,15 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Commute.Api.Endpoints;
 using Commute.Core.Contracts;
 using Commute.Core.Transit.Live;
-using Commute.Infrastructure;
 using Commute.Infrastructure.Realtime;
 using Commute.Infrastructure.Transit;
 using Google.Protobuf;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Npgsql;
 using TransitRealtime;
 
@@ -34,7 +30,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
     [Fact]
     public async Task A_delay_changes_the_plan_until_the_feed_goes_down()
     {
-        var clock = new Clock("07:50");
+        var clock = new TestClock("07:50");
         var database = await postgis.CreateDatabaseAsync();
         await using var factory = new CommuteApiFactory(database, clock: clock);
         using var client = factory.CreateClient();
@@ -46,7 +42,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         byte[]? surface = Feed(clock, ("T1", 15), ("T2", 1));
         var results = new ConcurrentDictionary<string, bool>();
         using var listener = CountPolls(results);
-        using var worker = StartWorker(database, clock, new FakeInternet(request => request.RequestUri!.Host == "subway.test"
+        using var worker = LiveWorker.Start(database, clock, new FakeInternet(request => request.RequestUri!.Host == "subway.test"
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>Maintenance</html>") }
             : surface is { } bytes
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
@@ -62,7 +58,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         Assert.Equal((2, 1), (status.Trips["live"], status.Trips["added"]));
 
         // The same answer again isn't stored again, and then there is none
-        await WaitUntilAsync(() => Task.FromResult(results.ContainsKey("Surface Unchanged") && results.ContainsKey("Subway Undecodable")));
+        await LiveWorker.WaitUntilAsync(() => Task.FromResult(results.ContainsKey("Surface Unchanged") && results.ContainsKey("Subway Undecodable")));
         surface = null;
         clock.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal("08:11", (await PlanAsync(client)).DepartTime);
@@ -70,7 +66,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         await WaitForAsync(client, status => status is [{ InUse: false }]);
 
         Assert.Equal(("08:00", "Scheduled times, not live", StepTiming.Scheduled, null, SurfaceOnly), await PlanAsync(client));
-        await WaitUntilAsync(() => Task.FromResult(results.ContainsKey("Surface Failed")));
+        await LiveWorker.WaitUntilAsync(() => Task.FromResult(results.ContainsKey("Surface Failed")));
 
         // And back again
         surface = Feed(clock, ("T1", 2));
@@ -82,7 +78,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
     [Fact]
     public async Task A_cancelled_trip_is_not_in_the_plan()
     {
-        var clock = new Clock("07:50");
+        var clock = new TestClock("07:50");
         await using var factory = new CommuteApiFactory(await postgis.CreateDatabaseAsync(), clock: clock);
         using var client = factory.CreateClient();
         await factory.ImportAndWaitAsync(CancellationToken, CloseTrips);
@@ -96,7 +92,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
     [Fact]
     public async Task Old_data_is_dropped_while_the_database_is_down()
     {
-        var clock = new Clock("07:50");
+        var clock = new TestClock("07:50");
         var database = await postgis.CreateDatabaseAsync();
         await using var factory = new CommuteApiFactory(database, clock: clock);
         using var client = factory.CreateClient();
@@ -119,7 +115,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
     [Fact]
     public async Task Delays_for_another_timetable_are_ignored()
     {
-        var clock = new Clock("07:50");
+        var clock = new TestClock("07:50");
         await using var factory = new CommuteApiFactory(await postgis.CreateDatabaseAsync(), clock: clock);
         using var client = factory.CreateClient();
         await factory.ImportAndWaitAsync(CancellationToken, CloseTrips);
@@ -133,7 +129,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         Assert.Equal("08:00", (await PlanAsync(client)).DepartTime);
     }
 
-    private static Task SaveAsync(CommuteApiFactory factory, Clock clock, params TripDelay[] trips)
+    private static Task SaveAsync(CommuteApiFactory factory, TestClock clock, params TripDelay[] trips)
     {
         var snapshot = new SnapshotInfo(
             LiveFeed.Surface,
@@ -157,7 +153,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
     }
 
     /// <summary>Trips that will leave their first stop this many minutes late, and one that the timetable doesn't have.</summary>
-    private static byte[] Feed(Clock clock, params (string TripId, int MinutesLate)[] trips)
+    private static byte[] Feed(TestClock clock, params (string TripId, int MinutesLate)[] trips)
     {
         var message = new FeedMessage
         {
@@ -165,7 +161,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         };
         foreach (var (tripId, minutesLate) in trips)
         {
-            var scheduled = Clock.At(tripId == "T1" ? "08:00:30" : "08:10:00");
+            var scheduled = TestClock.At(tripId == "T1" ? "08:00:30" : "08:10:00");
             message.Entity.Add(new FeedEntity
             {
                 Id = tripId,
@@ -196,28 +192,6 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         return message.ToByteArray();
     }
 
-    private static IHost StartWorker(string database, Clock clock, FakeInternet internet)
-    {
-        var builder = Host.CreateApplicationBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            [$"ConnectionStrings:{DatabaseExtensions.ConnectionName}"] = database,
-            ["Transit:FeedCheckInterval"] = "00:00:00.1",
-            ["Realtime:PollInterval"] = "00:00:00.1",
-            ["Realtime:Feeds:Surface"] = "https://surface.test/trips",
-            ["Realtime:Feeds:Subway"] = "https://subway.test/trips",
-        });
-        builder.AddServiceDefaults();
-        builder.AddCommuteDatabase();
-        builder.Services.AddSingleton<TimeProvider>(clock);
-        builder.AddTransitRouting();
-        builder.AddLiveFeedPolling();
-        builder.Services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => internet));
-        var host = builder.Build();
-        host.Start();
-        return host;
-    }
-
     private static MeterListener CountPolls(ConcurrentDictionary<string, bool> results)
     {
         var listener = new MeterListener
@@ -239,28 +213,5 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         (await client.GetFromJsonAsync<LiveFeedResponse[]>("/api/realtime/status", CancellationToken))!;
 
     private static Task WaitForAsync(HttpClient client, Func<LiveFeedResponse[], bool> condition) =>
-        WaitUntilAsync(async () => condition(await GetStatusAsync(client)));
-
-    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60));
-        while (!await condition())
-        {
-            await Task.Delay(50, timeout.Token);
-        }
-    }
-
-    /// <summary>Starts at a time on Wednesday 2026-12-09. Timers run at normal speed.</summary>
-    private sealed class Clock(string time) : TimeProvider
-    {
-        private long _ticks = At(time).UtcTicks;
-
-        public static DateTimeOffset At(string time) =>
-            new(DateTime.Parse($"2026-12-09T{time}", CultureInfo.InvariantCulture), TimeSpan.FromHours(-5));
-
-        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref _ticks), TimeSpan.Zero);
-
-        public void Advance(TimeSpan time) => Interlocked.Add(ref _ticks, time.Ticks);
-    }
+        LiveWorker.WaitUntilAsync(async () => condition(await GetStatusAsync(client)));
 }

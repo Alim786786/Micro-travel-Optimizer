@@ -19,11 +19,11 @@ public sealed class RecordedFeedTests
     [InlineData("subway")]
     public void Matches_what_the_TTC_sent(string feed)
     {
-        var message = FeedMessage.Parser.ParseFrom(File.ReadAllBytes(PathTo($"{feed}.pb")));
+        var (message, time) = ReadFeed(feed);
         var expected = File.ReadLines(PathTo("expected.csv")).Select(line => line.Split(',')).Where(row => row[0] == feed).ToList();
         var timetable = LoadTimetable();
 
-        var match = PredictionMatcher.Match(timetable, TripUpdateReader.Read(message), TripUpdateReader.GetTimestamp(message));
+        var match = PredictionMatcher.Match(timetable, TripUpdateReader.Read(message), time);
 
         Assert.Equal(
             expected.CountBy(row => row[2]).Select(count => $"{count.Key} {count.Value}").Order(),
@@ -38,9 +38,9 @@ public sealed class RecordedFeedTests
     [Fact]
     public void Recognizes_the_bad_subway_trips()
     {
-        var message = FeedMessage.Parser.ParseFrom(File.ReadAllBytes(PathTo("subway.pb")));
+        var (message, time) = ReadFeed("subway");
 
-        var match = PredictionMatcher.Match(LoadTimetable(), TripUpdateReader.Read(message), TripUpdateReader.GetTimestamp(message));
+        var match = PredictionMatcher.Match(LoadTimetable(), TripUpdateReader.Read(message), time);
 
         // Line 6 with predictions from 12 days earlier, and trains hours from their timetable
         Assert.True(match.Outcomes[TripOutcome.Outdated] > 0 && match.Outcomes[TripOutcome.TooEarly] > 0 && match.Outcomes[TripOutcome.TooLate] > 0);
@@ -52,6 +52,12 @@ public sealed class RecordedFeedTests
         var start = timetable.TripFirstStopTime[timetable.TripIndexes[trip.TripId]];
         var times = trip.Delays.Select((delay, position) => timetable.Departures[start + position] + delay).ToList();
         Assert.Equal(times.Order(), times);
+    }
+
+    private static (FeedMessage Message, DateTimeOffset Time) ReadFeed(string feed)
+    {
+        var message = FeedMessage.Parser.ParseFrom(File.ReadAllBytes(PathTo($"{feed}.pb")));
+        return (message, DateTimeOffset.FromUnixTimeSeconds((long)message.Header.Timestamp));
     }
 
     private static string PathTo(string file) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "live", file);

@@ -510,6 +510,42 @@ namespace Commute.Infrastructure.Persistence.Migrations
 
                     b.ToTable("trip_delays", "realtime");
                 });
+
+            modelBuilder.Entity("Commute.Infrastructure.Persistence.LiveVehicle", b =>
+                {
+                    b.Property<string>("VehicleId")
+                        .HasColumnType("text")
+                        .HasColumnName("vehicle_id");
+
+                    b.Property<float?>("Bearing")
+                        .HasColumnType("real")
+                        .HasColumnName("bearing");
+
+                    b.Property<Point>("Position")
+                        .IsRequired()
+                        .HasColumnType("geometry(Point,4326)")
+                        .HasColumnName("position");
+
+                    b.Property<string>("RouteId")
+                        .HasColumnType("text")
+                        .HasColumnName("route_id");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("timestamp");
+
+                    b.Property<string>("TripId")
+                        .HasColumnType("text")
+                        .HasColumnName("trip_id");
+
+                    b.HasKey("VehicleId");
+
+                    b.HasIndex("Position");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Position"), "gist");
+
+                    b.ToTable("vehicle_positions_latest", "realtime");
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -13,14 +13,21 @@ public static class RealtimeExtensions
     private const int MaxFeedBytes = 20_000_000;
 
     /// <summary>
-    /// Reads the live feeds and stores the delays. For the worker. Needs <see cref="DatabaseExtensions.AddCommuteDatabase"/>
+    /// Reads the live feeds and stores what they say. For the worker. Needs <see cref="DatabaseExtensions.AddCommuteDatabase"/>
     /// and <see cref="Transit.TransitExtensions.AddTransitRouting"/>.
     /// </summary>
     public static TBuilder AddLiveFeedPolling<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
         builder.AddRealtimeStore();
         builder.Services.AddSingleton<RealtimeMetrics>();
+        builder.Services.AddSingleton<VehicleStore>();
+        builder.Services.AddSingleton<ILiveFeedReader, VehicleFeedReader>();
         foreach (var feed in Enum.GetValues<LiveFeed>())
+        {
+            builder.Services.AddSingleton<ILiveFeedReader>(services => ActivatorUtilities.CreateInstance<TripFeedReader>(services, feed));
+        }
+
+        foreach (var feed in (string[])[.. Enum.GetNames<LiveFeed>(), VehicleFeedReader.FeedName])
         {
             // One client each, because a client's circuit breaker stops all of its requests
             builder.Services.AddHttpClient(LiveFeedPoller.GetClientName(feed), client =>
