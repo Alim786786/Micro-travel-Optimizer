@@ -92,7 +92,7 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 - **`web/`:** `npx tsc --noEmit` and `npm run lint` are clean. `npm test`: **64/64 pass**, counting one `it.fails` test that documents the short-walk bug in 2.3. `npm run build` succeeds.
 - **`server/`:** `dotnet build -c Release` has 0 warnings. `dotnet test -c Release`: **4/4 pass**; 2 of them start a real PostGIS container.
 - **Both ways of running the stack** were started and checked: Aspire and `docker compose`.
-- **The GitHub Actions workflow** passes `actionlint`, and its commands pass locally. It has not run on GitHub yet, because nothing has been pushed.
+- **The GitHub Actions workflow** passed on its first run (both jobs), on branch `phase-1-scaffold`.
 
 ### 2.5 README accuracy
 
