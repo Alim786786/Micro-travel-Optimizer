@@ -1,0 +1,36 @@
+using System.Net;
+using System.Net.Http.Json;
+using Commute.Api.Endpoints;
+
+namespace Commute.Tests;
+
+public sealed class EndpointTests
+{
+    [Fact]
+    public async Task Version_works_while_the_database_is_down()
+    {
+        await using var factory = new CommuteApiFactory();
+        using var client = factory.CreateClient();
+
+        var version = await client.GetFromJsonAsync<VersionResponse>(
+            "/api/version", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(version);
+        Assert.Equal("commute-api", version.Name);
+        Assert.Equal("0.1.0", version.Version);
+        Assert.StartsWith(".NET 10.", version.Framework);
+    }
+
+    [Fact]
+    public async Task Health_fails_but_alive_passes_while_the_database_is_down()
+    {
+        await using var factory = new CommuteApiFactory();
+        using var client = factory.CreateClient();
+
+        var health = await client.GetAsync("/health", TestContext.Current.CancellationToken);
+        var alive = await client.GetAsync("/alive", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, health.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
+    }
+}

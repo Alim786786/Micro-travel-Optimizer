@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Commute.Api/Commute.Api.csproj" />
+    <Project Path="src/Commute.AppHost/Commute.AppHost.csproj" />
+    <Project Path="src/Commute.Core/Commute.Core.csproj" />
+    <Project Path="src/Commute.Infrastructure/Commute.Infrastructure.csproj" />
+    <Project Path="src/Commute.ServiceDefaults/Commute.ServiceDefaults.csproj" />
+    <Project Path="src/Commute.Worker/Commute.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Commute.Tests/Commute.Tests.csproj" />
+  </Folder>
+</Solution>

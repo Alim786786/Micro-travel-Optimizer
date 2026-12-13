@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Commute.Core\Commute.Core.csproj" />
+    <ProjectReference Include="..\Commute.Infrastructure\Commute.Infrastructure.csproj" />
+    <ProjectReference Include="..\Commute.ServiceDefaults\Commute.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>
