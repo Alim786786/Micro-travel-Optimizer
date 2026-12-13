@@ -1,10 +1,12 @@
 using Commute.Api.Endpoints;
 using Commute.Infrastructure;
+using Commute.Infrastructure.Transit;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddCommuteDatabase();
+builder.AddTransitRouting();
 
 var app = builder.Build();
 

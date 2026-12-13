@@ -3,8 +3,8 @@ namespace Commute.Core.Transit;
 public sealed record TransitStop(string Id, string? Name, double Lat, double Lon);
 
 /// <param name="Type">GTFS route type: 0 = streetcar, 1 = subway, 3 = bus.</param>
-/// <param name="Color">"RRGGBB", or null when the feed has none.</param>
-public sealed record TransitRoute(string Id, string? ShortName, string? LongName, int Type, string? Color);
+/// <param name="Color">"RRGGBB", or null when the feed has none. Likewise <paramref name="TextColor"/>.</param>
+public sealed record TransitRoute(string Id, string? ShortName, string? LongName, int Type, string? Color, string? TextColor);
 
 /// <param name="Route">Trips with the same stops can belong to different routes, so it is kept per trip.</param>
 internal readonly record struct TransitTrip(string Id, TransitRoute Route, string? Headsign);

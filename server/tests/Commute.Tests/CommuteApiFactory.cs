@@ -15,5 +15,8 @@ internal sealed class CommuteApiFactory(string? connectionString = null) : WebAp
         builder.UseSetting(
             $"ConnectionStrings:{DatabaseExtensions.ConnectionName}",
             connectionString ?? UnreachableDatabase);
+
+        // Tests shouldn't have to wait for an imported feed to be noticed
+        builder.UseSetting("Transit:FeedCheckInterval", "00:00:00.1");
     }
 }

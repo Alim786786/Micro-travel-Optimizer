@@ -97,7 +97,7 @@ internal sealed class TestNetwork
         foreach (var trip in Trips)
         {
             // A route per trip, so that a ride's route shows whether the right trip was found
-            builder.AddRoute(new TransitRoute($"route-{trip.Id}", trip.Id, null, Type: 3, Color: null));
+            builder.AddRoute(new TransitRoute($"route-{trip.Id}", trip.Id, null, Type: 3, Color: null, TextColor: null));
             builder.AddTrip(trip.Id, $"route-{trip.Id}", trip.Service, $"to {trip.Calls[^1].Stop}");
             foreach (var call in trip.Calls)
             {
