@@ -21,7 +21,9 @@ public sealed class AlertIndex
             stopIndexes.Add(timetable.Stops[stop].Id, stop);
         }
 
-        _entries = [.. alerts.OrderBy(alert => alert.Effect).Select(alert => CreateEntry(alert, stopIndexes))];
+        // The TTC doesn't list every platform. On 2026-12-13 it left out one that trains leave Kennedy from
+        var stations = Enumerable.Range(0, timetable.Stops.Length).ToLookup(stop => timetable.Stops[stop].StationId);
+        _entries = [.. alerts.OrderBy(alert => alert.Effect).Select(alert => CreateEntry(alert, stopIndexes, stations))];
         FindSections();
     }
 
@@ -79,7 +81,7 @@ public sealed class AlertIndex
         return count >= 2;
     }
 
-    private static Entry CreateEntry(ServiceAlert alert, Dictionary<string, int> stopIndexes)
+    private Entry CreateEntry(ServiceAlert alert, Dictionary<string, int> stopIndexes, ILookup<string?, int> stations)
     {
         var entry = new Entry(alert, [], [], []);
         foreach (var place in alert.Places)
@@ -94,7 +96,14 @@ public sealed class AlertIndex
             else if (stopIndexes.TryGetValue(place.StopId, out var stop))
             {
                 var route = place.RouteId ?? "";
-                (entry.Stops.TryGetValue(route, out var stops) ? stops : entry.Stops[route] = []).Add(stop);
+                var stops = entry.Stops.TryGetValue(route, out var existing) ? existing : entry.Stops[route] = [];
+                stops.Add(stop);
+
+                // Not for an alert about a stop of any route, which can mean a single bus bay
+                if (place.RouteId is not null && _timetable.Stops[stop].StationId is { } station)
+                {
+                    stops.UnionWith(stations[station]);
+                }
             }
         }
 

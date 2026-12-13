@@ -25,6 +25,8 @@ public sealed class ServiceAlertTests
     [InlineData("V-east", "K-east", "/W-east", false)]
     [InlineData("V-east", "K-east", "9/V-east 9/K-east", false)]
     [InlineData("V-east", "K-east", "2/unknown 9", false)]
+    [InlineData("K-west", "V-west", "2/W-east 2/W-west 2/K-east", true)] // The TTC left out a platform
+    [InlineData("W-west", "V-west", "/W-east", false)]
     public void Finds_the_rides_that_an_alert_is_about(string from, string to, string places, bool expected)
     {
         var alerts = new AlertIndex(Network, [MakeAlert(places: places)]);
@@ -163,8 +165,8 @@ public sealed class ServiceAlertTests
         builder.AddRoute(new TransitRoute("9", "9", null, Type: 3, Color: null, TextColor: null));
         foreach (var (name, index) in new[] { "V", "W", "K" }.Select((name, index) => (name, index)))
         {
-            builder.AddStop($"{name}-east", name, TestNetwork.North(index * 5000).Lat, TestNetwork.North(0).Lon);
-            builder.AddStop($"{name}-west", name, TestNetwork.North(index * 5000).Lat, TestNetwork.North(0).Lon);
+            builder.AddStop($"{name}-east", name, TestNetwork.North(index * 5000).Lat, TestNetwork.North(0).Lon, stationId: name);
+            builder.AddStop($"{name}-west", name, TestNetwork.North(index * 5000).Lat, TestNetwork.North(0).Lon, stationId: name);
         }
 
         AddTrip("east", "2", 36000, "V-east", "W-east", "K-east");

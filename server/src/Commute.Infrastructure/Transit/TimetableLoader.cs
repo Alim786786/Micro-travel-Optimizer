@@ -89,11 +89,11 @@ public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<Timetab
         ReadAsync(
             connection,
             """
-            SELECT stop_id, name, ST_Y(location), ST_X(location) FROM gtfs.stops
+            SELECT stop_id, name, ST_Y(location), ST_X(location), parent_station_id FROM gtfs.stops
             WHERE feed_id = @feed AND location_type = 0 AND location IS NOT NULL ORDER BY stop_id
             """,
             feedId,
-            row => builder.AddStop(row.GetString(0), GetText(row, 1), row.GetDouble(2), row.GetDouble(3)),
+            row => builder.AddStop(row.GetString(0), GetText(row, 1), row.GetDouble(2), row.GetDouble(3), GetText(row, 4)),
             cancellationToken);
 
     private static Task AddRoutesAsync(

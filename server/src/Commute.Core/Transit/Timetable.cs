@@ -1,6 +1,7 @@
 namespace Commute.Core.Transit;
 
-public sealed record TransitStop(string Id, string? Name, double Lat, double Lon);
+/// <param name="StationId">The station it is a platform or bus bay of, or null.</param>
+public sealed record TransitStop(string Id, string? Name, double Lat, double Lon, string? StationId = null);
 
 /// <param name="Type">GTFS route type: 0 = streetcar, 1 = subway, 3 = bus.</param>
 /// <param name="Color">"RRGGBB", or null when the feed has none. Likewise <paramref name="TextColor"/>.</param>

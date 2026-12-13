@@ -39,10 +39,11 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
     /// </summary>
     public int SkippedTrips { get; private set; }
 
-    public void AddStop(string id, string? name, double lat, double lon)
+    /// <param name="stationId">The same for all platforms and bus bays of a station.</param>
+    public void AddStop(string id, string? name, double lat, double lon, string? stationId = null)
     {
         _stopIndexes.Add(id, _stops.Count);
-        _stops.Add(new TransitStop(id, name, lat, lon));
+        _stops.Add(new TransitStop(id, name, lat, lon, stationId));
     }
 
     public void AddRoute(TransitRoute route) => _routes.Add(route.Id, route);

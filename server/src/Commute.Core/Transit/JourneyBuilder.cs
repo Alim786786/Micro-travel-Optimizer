@@ -54,7 +54,7 @@ internal sealed class JourneyBuilder(Timetable timetable, GeoPoint from, GeoPoin
 
     private Place PlaceOf(int stop)
     {
-        var (id, name, lat, lon) = timetable.Stops[stop];
+        var (id, name, lat, lon, _) = timetable.Stops[stop];
         return new Place(id, name, lat, lon);
     }
 
