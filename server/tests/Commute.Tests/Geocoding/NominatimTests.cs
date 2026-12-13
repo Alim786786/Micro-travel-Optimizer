@@ -33,6 +33,35 @@ public sealed class NominatimTests(PostgisFixture postgis) : IClassFixture<Postg
     }
 
     [Fact]
+    public async Task A_street_without_the_house_number_is_not_the_address()
+    {
+        // What Nominatim really answers to this: it doesn't know the number
+        var internet = new FakeInternet(_ => FakeInternet.Json(
+            """
+            [{ "lat": "43.7514", "lon": "-79.4051", "name": "", "display_name": "285, Old Yonge Street", "address": { "house_number": "285", "road": "Old Yonge Street" } },
+             { "lat": "43.7091", "lon": "-79.3988", "name": "Yonge Street", "display_name": "Yonge Street, North Toronto", "address": { "road": "Yonge Street" } }]
+            """));
+        await using var factory = await CreateFactoryAsync(internet);
+
+        var result = await FindAsync(factory, "285 Yonge St");
+
+        Assert.True(result.IsAvailable);
+        Assert.Empty(result.Places);
+    }
+
+    [Fact]
+    public async Task Places_that_only_used_to_have_the_name_come_second()
+    {
+        const string Renamed = """{ "lat": "43.6572", "lon": "-79.3815", "name": "Dave's Hot Chicken", "display_name": "" }""";
+        const string Current = """{ "lat": "43.66", "lon": "-79.39", "name": "7-Eleven", "display_name": "" }""";
+        await using var both = await CreateFactoryAsync(new FakeInternet(_ => FakeInternet.Json($"[{Renamed}, {Current}]")));
+        await using var renamed = await CreateFactoryAsync(new FakeInternet(_ => FakeInternet.Json($"[{Renamed}]")));
+
+        Assert.Equal("7-Eleven", Assert.Single((await FindAsync(both, "7-eleven")).Places).Label);
+        Assert.Equal("Dave's Hot Chicken", Assert.Single((await FindAsync(renamed, "7-eleven")).Places).Label);
+    }
+
+    [Fact]
     public async Task Asks_only_once_even_after_a_restart()
     {
         var internet = new FakeInternet(_ => FakeInternet.Json(OneResult));

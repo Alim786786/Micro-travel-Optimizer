@@ -60,7 +60,7 @@ public sealed class PlaceLocatorTests
         var (places, notes) = await LocateAsync(geocoder, new StopRef { Name = "No Frills" }, new StopRef { Name = "Donlands" });
 
         Assert.Equal("Broadview", places[0]!.Address);
-        Assert.Equal(["Found 3 places for No Frills. The plan uses Broadview, the closest to your other stops"], notes);
+        Assert.Equal(["Found several places for No Frills. The plan uses Broadview, the closest to your other stops"], notes);
     }
 
     [Fact]

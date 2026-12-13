@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Commute.Core.Geocoding;
 
 /// <summary>Makes different spellings of the same name equal.</summary>
-internal static partial class PlaceName
+public static partial class PlaceName
 {
     /// <summary>Takes out what surrounds the name: "Home near Donlands, Toronto" is "Donlands".</summary>
     public static string Clean(string text) => CitySuffix().Replace(NearPrefix().Replace(text.Trim(), ""), "").Trim();

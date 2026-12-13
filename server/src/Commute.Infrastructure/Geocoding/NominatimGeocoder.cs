@@ -36,7 +36,7 @@ internal sealed class NominatimGeocoder(
         {
             using var client = httpClientFactory.CreateClient(HttpClientName);
             var results = await client.GetFromJsonAsync<SearchResult[]>(query, cancellationToken) ?? [];
-            return new GeocodeResult(IsAvailable: true, [.. results.Select(ToPlace).OfType<KnownPlace>()]);
+            return new GeocodeResult(IsAvailable: true, [.. SelectMatches(text, results).Select(ToPlace).OfType<KnownPlace>()]);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -45,6 +45,22 @@ internal sealed class NominatimGeocoder(
             _cooldown.Start();
             return GeocodeResult.Unavailable;
         }
+    }
+
+    private static IReadOnlyList<SearchResult> SelectMatches(string text, SearchResult[] results)
+    {
+        var name = PlaceName.Normalize(text);
+        SearchResult[] named = [.. results.Where(result =>
+            $" {PlaceName.Normalize(result.Name ?? "")} ".Contains($" {name} ", StringComparison.Ordinal))];
+
+        // When the text is an address, only that address will do
+        if (StreetAddress.TryParse(text) is { } address)
+        {
+            return [.. results.Where(result => address.Matches(result.Address?.HouseNumber, result.Address?.Road)), .. named];
+        }
+
+        // Nominatim also finds places by what they used to be called. Those only count if nothing has the name today
+        return named.Length > 0 ? named : results;
     }
 
     private static KnownPlace? ToPlace(SearchResult result)

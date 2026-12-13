@@ -42,7 +42,7 @@ public sealed class PlaceLocator(IGeocoder geocoder)
                 if (matches.Count == 0)
                 {
                     notes.Add(result.IsAvailable
-                        ? $"Couldn't locate {place.Name} in Toronto. Try an address or an intersection"
+                        ? $"Couldn't locate {place.Name} in Toronto. Try the nearest intersection or station"
                         : $"Couldn't look up {place.Name}, because the address search isn't available right now");
                     continue;
                 }
@@ -63,7 +63,7 @@ public sealed class PlaceLocator(IGeocoder geocoder)
             var others = located.OfType<LocatedPlace>().ToList();
             var best = matches.MinBy(match => others.Sum(other => Walking.DistanceMeters(match.Location, other.Location)))!;
             located[index] = new LocatedPlace(best.Location, best.Label);
-            notes.Add($"Found {matches.Count} places for {places[index].Name}. The plan uses {best.Label}"
+            notes.Add($"Found several places for {places[index].Name}. The plan uses {best.Label}"
                 + (others.Count > 0 ? ", the closest to your other stops" : ""));
         }
 
