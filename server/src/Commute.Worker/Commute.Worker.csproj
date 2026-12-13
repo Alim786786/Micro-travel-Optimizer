@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
 
+  <PropertyGroup>
+    <!-- Keep the caller's directory under "dotnet run", so "import-gtfs feed.zip" finds the file -->
+    <EnableDefaultRunWorkingDirectory>false</EnableDefaultRunWorkingDirectory>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Commute.Core\Commute.Core.csproj" />
     <ProjectReference Include="..\Commute.Infrastructure\Commute.Infrastructure.csproj" />

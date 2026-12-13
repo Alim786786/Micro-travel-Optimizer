@@ -6,10 +6,17 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <!-- Npgsql depends on an older patch; referenced directly so every project uses the same version as Design -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" />
+  </ItemGroup>
+
+  <!-- Unmodified copy of https://github.com/google/transit/blob/master/gtfs-realtime/proto/gtfs-realtime.proto -->
+  <ItemGroup>
+    <Protobuf Include="Realtime\gtfs-realtime.proto" GrpcServices="None" />
   </ItemGroup>
 
 </Project>
