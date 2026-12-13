@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Commute.Core.Transit.Live;
 
 namespace Commute.Core.Contracts;
 
@@ -26,7 +27,7 @@ public enum DriveWith
 [JsonConverter(typeof(ContractEnumConverter<StepTiming>))]
 public enum StepTiming
 {
-    /// <summary>The departure is a current prediction by the TTC.</summary>
+    /// <summary>The departure is a current prediction by the TTC, and no alert says that the ride doesn't run.</summary>
     [JsonStringEnumMemberName("live")] Live,
     [JsonStringEnumMemberName("scheduled")] Scheduled,
 }
@@ -111,8 +112,21 @@ public sealed record Step
     /// </summary>
     [JsonPropertyName("delay_min")] public int? DelayMinutes { get; init; }
 
+    /// <summary>The TTC's alerts for this ride, the worst first. Missing when there are none.</summary>
+    [JsonPropertyName("alerts")] public IReadOnlyList<StepAlert>? Alerts { get; init; }
+
     /// <summary>[longitude, latitude] pairs, as in GeoJSON. Only for rides in the main plan.</summary>
     [JsonPropertyName("geometry")] public IReadOnlyList<double[]>? Geometry { get; init; }
+}
+
+/// <param name="Text">In the TTC's own words.</param>
+/// <param name="Url">A page with details.</param>
+public sealed record StepAlert(
+    [property: JsonPropertyName("effect")] AlertEffect Effect,
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("url")] string? Url = null)
+{
+    public static StepAlert From(ServiceAlert alert) => new(alert.Effect, alert.Text, alert.Url);
 }
 
 public sealed record PlanLeg

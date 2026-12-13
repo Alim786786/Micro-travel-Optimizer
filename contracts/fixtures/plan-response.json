@@ -37,6 +37,14 @@
             "headsign": "Finch",
             "timing": "live",
             "delay_min": 3,
+            "alerts": [
+              {
+                "effect": "reduced_service",
+                "text": "Line 1 Yonge-University: There is limited subway service between Pioneer Village and Sheppard West stations",
+                "url": "https://www.ttc.ca/service-alerts"
+              },
+              { "effect": "other", "text": "Trains are crowded" }
+            ],
             "geometry": [[-79.3809, 43.6565], [-79.3379, 43.681]]
           }
         ]

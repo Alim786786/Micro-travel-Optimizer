@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
+using Commute.Core.Contracts;
 using Commute.Core.Transit;
+using Commute.Core.Transit.Live;
 using Commute.Infrastructure.Transit;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -20,8 +22,9 @@ public abstract record LegResponse(Place From, Place To, DateTimeOffset DepartAt
 public sealed record WalkLegResponse(Place From, Place To, DateTimeOffset DepartAt, DateTimeOffset ArriveAt, double DistanceMeters)
     : LegResponse(From, To, DepartAt, ArriveAt);
 
-/// <param name="Timing">"live" when the departure is a current prediction, or else "scheduled".</param>
+/// <param name="Timing">"live" when the departure is a current prediction and the ride isn't closed, or else "scheduled".</param>
 /// <param name="DelayMinutes">Compared to the timetable, and included in the times. Null for 0 when scheduled.</param>
+/// <param name="Alerts">What the TTC says about this ride, the worst first.</param>
 public sealed record TransitLegResponse(
     Place From,
     Place To,
@@ -31,7 +34,8 @@ public sealed record TransitLegResponse(
     string? Headsign,
     string TripId,
     string Timing,
-    double? DelayMinutes) : LegResponse(From, To, DepartAt, ArriveAt);
+    double? DelayMinutes,
+    IReadOnlyList<StepAlert> Alerts) : LegResponse(From, To, DepartAt, ArriveAt);
 
 /// <summary>Journeys by public transit between two points, from the published timetable and current delays.</summary>
 public static class TransitRouteEndpoints
@@ -88,16 +92,23 @@ public static class TransitRouteEndpoints
         }
 
         var journeys = router.FindJourneys(new GeoPoint(startLat, startLon), new GeoPoint(endLat, endLon), time, loaded.Live);
-        return TypedResults.Ok(journeys.Select(ToResponse).ToArray());
+        return TypedResults.Ok(journeys.Select(journey => ToResponse(journey, loaded.Alerts)).ToArray());
     }
 
-    private static JourneyResponse ToResponse(Journey journey) =>
-        new(journey.DepartAt, journey.ArriveAt, journey.Transfers, [.. journey.Legs.Select(ToResponse)]);
+    private static JourneyResponse ToResponse(Journey journey, AlertIndex? alerts) =>
+        new(journey.DepartAt, journey.ArriveAt, journey.Transfers, [.. journey.Legs.Select(leg => ToResponse(leg, alerts))]);
 
-    private static LegResponse ToResponse(Leg leg) => leg switch
+    private static LegResponse ToResponse(Leg leg, AlertIndex? alerts) => leg switch
     {
         WalkLeg walk => new WalkLegResponse(walk.From, walk.To, walk.DepartAt, walk.ArriveAt, walk.DistanceMeters),
-        RideLeg ride => new TransitLegResponse(
+        RideLeg ride => ToResponse(ride, alerts?.Find(ride) ?? []),
+        _ => throw new NotSupportedException($"Unknown leg {leg.GetType()}."),
+    };
+
+    private static TransitLegResponse ToResponse(RideLeg ride, IReadOnlyList<ServiceAlert> alerts)
+    {
+        var (isClosed, isLive, delay) = (alerts.Any(alert => alert.Effect == AlertEffect.NoService), ride.Timing.IsLive, ride.Timing.Delay);
+        return new TransitLegResponse(
             ride.From,
             ride.To,
             ride.DepartAt,
@@ -105,10 +116,10 @@ public static class TransitRouteEndpoints
             RouteSummary.From(ride.Route),
             ride.Headsign,
             ride.TripId,
-            ride.Timing.IsLive ? "live" : "scheduled",
-            ride.Timing.IsLive || ride.Timing.Delay != TimeSpan.Zero ? Math.Round(ride.Timing.Delay.TotalMinutes, 1) : null),
-        _ => throw new NotSupportedException($"Unknown leg {leg.GetType()}."),
-    };
+            isLive && !isClosed ? "live" : "scheduled",
+            !isClosed && (isLive || delay != TimeSpan.Zero) ? Math.Round(delay.TotalMinutes, 1) : null,
+            [.. alerts.Select(StepAlert.From)]);
+    }
 
     private static BadRequest<ErrorResponse> BadRequest(string error) => TypedResults.BadRequest(new ErrorResponse(error));
 }

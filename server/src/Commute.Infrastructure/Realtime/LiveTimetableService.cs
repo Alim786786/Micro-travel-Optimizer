@@ -1,4 +1,4 @@
-using Commute.Core.Planning;
+using Commute.Core.Transit;
 using Commute.Core.Transit.Live;
 using Commute.Infrastructure.Transit;
 using Microsoft.Extensions.Hosting;
@@ -33,7 +33,8 @@ public sealed class LiveTimetableService(
     private sealed record Snapshot(SnapshotInfo Info, IReadOnlyList<TripDelay> Trips);
 
     // What the current live timetable was made of
-    private LoadedTimetable? _builtFor;
+    private RaptorRouter? _builtFor;
+    private LiveTimetable? _built;
     private (DateOnly Today, string Snapshots) _builtFrom;
 
     /// <summary>The last snapshot of each feed that the API knows.</summary>
@@ -66,7 +67,7 @@ public sealed class LiveTimetableService(
                 _snapshots = new Dictionary<LiveFeed, Snapshot>();
                 if (timetables.Current is { Live: not null } current)
                 {
-                    timetables.TrySetLive(current, null);
+                    timetables.TryUpdate(current, current with { Live = null });
                 }
             }
         }
@@ -121,7 +122,7 @@ public sealed class LiveTimetableService(
 
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, loaded.Router.Timetable.TimeZone).DateTime);
         var from = (today, string.Join(' ', usable.Select(snapshot => $"{snapshot.Info.Feed}@{snapshot.Info.Timestamp:O}").Order()));
-        if (ReferenceEquals(loaded, _builtFor) && from == _builtFrom)
+        if (ReferenceEquals(loaded.Router, _builtFor) && ReferenceEquals(loaded.Live, _built) && from == _builtFrom)
         {
             return;
         }
@@ -130,10 +131,10 @@ public sealed class LiveTimetableService(
         var live = feeds.Count == 0 ? null : LiveTimetable.Create(loaded.Router, [.. usable.SelectMany(snapshot => snapshot.Trips)], feeds, today);
         LogChange(loaded.Live?.Feeds, feeds);
 
-        // Fails if another timetable was loaded in the meantime. The next refresh is then for that one
-        if (timetables.TrySetLive(loaded, live) is { } updated)
+        // Fails if something else changed in the meantime, such as the timetable. The next refresh is then for that one
+        if (timetables.TryUpdate(loaded, loaded with { Live = live }))
         {
-            (_builtFor, _builtFrom) = (updated, from);
+            (_builtFor, _built, _builtFrom) = (loaded.Router, live, from);
         }
     }
 

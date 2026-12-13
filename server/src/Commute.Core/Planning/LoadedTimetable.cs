@@ -6,7 +6,9 @@ namespace Commute.Core.Planning;
 
 /// <summary>Everything kept in memory for one GTFS feed, so that it is swapped for the next one as a whole.</summary>
 /// <param name="Live">Current delays, or null while there are none. Only for this <paramref name="Router"/>.</param>
-public sealed record LoadedTimetable(int FeedId, RaptorRouter Router, TransitPlaces Places, LiveTimetable? Live = null);
+/// <param name="Alerts">The TTC's service alerts, or null when they aren't known.</param>
+public sealed record LoadedTimetable(
+    int FeedId, RaptorRouter Router, TransitPlaces Places, LiveTimetable? Live = null, AlertIndex? Alerts = null);
 
 /// <summary>Knows the lines that trips follow on the map.</summary>
 public interface IShapeSource

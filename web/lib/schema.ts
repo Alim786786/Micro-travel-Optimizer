@@ -49,8 +49,13 @@ export const Step = z.object({
     text_color: z.string().optional(),
   }).optional(),
   headsign: z.string().optional(),
-  timing: z.enum(['live', 'scheduled']).optional(), // rides only; live = the TTC's current prediction of depart_time
+  timing: z.enum(['live', 'scheduled']).optional(), // rides only; live = the TTC's current prediction of depart_time, and no closure
   delay_min: z.number().optional(), // late compared to the timetable (negative = early), included in the times
+  alerts: z.array(z.object({ // rides only, the worst first; "no_service" means that the ride may not run
+    effect: z.enum(['no_service', 'reduced_service', 'significant_delays', 'detour', 'modified_service', 'stop_moved', 'other']),
+    text: z.string(), // in the TTC's own words
+    url: z.string().optional(),
+  })).optional(),
   geometry: z.array(z.tuple([z.number(), z.number()])).optional(), // [lon, lat], rides of the main plan only
 })
 

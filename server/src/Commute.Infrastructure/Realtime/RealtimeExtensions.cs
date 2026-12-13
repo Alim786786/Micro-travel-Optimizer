@@ -44,7 +44,7 @@ public static class RealtimeExtensions
     }
 
     /// <summary>
-    /// Applies the stored delays to the loaded timetable. For the API. Needs
+    /// Applies the stored delays and alerts to the loaded timetable. For the API. Needs
     /// <see cref="DatabaseExtensions.AddCommuteDatabase"/> and <see cref="Transit.TransitExtensions.AddTransitRouting"/>.
     /// </summary>
     public static TBuilder AddLiveTimes<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
@@ -52,6 +52,8 @@ public static class RealtimeExtensions
         builder.AddRealtimeStore();
         builder.Services.AddSingleton<LiveTimetableService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<LiveTimetableService>());
+        builder.Services.AddSingleton<ServiceAlertService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<ServiceAlertService>());
         return builder;
     }
 

@@ -55,7 +55,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
             "/api/transit/route?fromLat=43.65&fromLon=-79.38&toLat=43.7&toLon=-79.38&departAt=2026-12-09T07:50", CancellationToken))!);
         Assert.Equal(("T2", "live", 1.0), journey.Legs.OfType<TransitLegResponse>().Select(leg => (leg.TripId, leg.Timing, leg.DelayMinutes)).Single());
         var status = Assert.Single(await GetStatusAsync(client));
-        Assert.Equal((2, 1), (status.Trips["live"], status.Trips["added"]));
+        Assert.Equal((2, 1), (status.Trips!["live"], status.Trips["added"]));
 
         // The same answer again isn't stored again, and then there is none
         await LiveWorker.WaitUntilAsync(() => Task.FromResult(results.ContainsKey("Surface Unchanged") && results.ContainsKey("Subway Undecodable")));
@@ -149,7 +149,7 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         var result = (await response.Content.ReadFromJsonAsync<PlanWithAlternatives>(ContractJson.Options, CancellationToken))!;
         var leg = Assert.Single(result.Plan.Legs);
         var ride = Assert.Single(leg.Steps!, step => step.Route is not null);
-        return (leg.DepartTime, leg.Notes!.Split(" • ")[1], ride.Timing, ride.DelayMinutes, result.FeasibilityNotes?.Single());
+        return (leg.DepartTime, leg.Notes!.Split(" • ")[1], ride.Timing, ride.DelayMinutes, result.FeasibilityNotes?.SingleOrDefault(note => note != AlertTests.NoAlerts));
     }
 
     /// <summary>Trips that will leave their first stop this many minutes late, and one that the timetable doesn't have.</summary>
@@ -209,8 +209,9 @@ public sealed class LiveTimesTests(PostgisFixture postgis) : IClassFixture<Postg
         return listener;
     }
 
+    /// <summary>Of the predictions. For the alerts, see <see cref="AlertTests"/>.</summary>
     private static async Task<LiveFeedResponse[]> GetStatusAsync(HttpClient client) =>
-        (await client.GetFromJsonAsync<LiveFeedResponse[]>("/api/realtime/status", CancellationToken))!;
+        [.. (await client.GetFromJsonAsync<LiveFeedResponse[]>("/api/realtime/status", CancellationToken))!.Where(feed => feed.Feed != "alerts")];
 
     private static Task WaitForAsync(HttpClient client, Func<LiveFeedResponse[], bool> condition) =>
         LiveWorker.WaitUntilAsync(async () => condition(await GetStatusAsync(client)));

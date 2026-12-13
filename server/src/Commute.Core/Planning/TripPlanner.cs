@@ -74,6 +74,7 @@ public sealed class TripPlanner(
             GetTransitProblem(feed, clock.ToTime(start)),
             now,
             feed?.Live?.Feeds ?? ImmutableHashSet<LiveFeed>.Empty,
+            feed?.Alerts,
             notes);
         var plan = writer.Write(result.Best, await PrepareDrawingAsync(result.Best, feed, cancellationToken));
         return new PlanWithAlternatives

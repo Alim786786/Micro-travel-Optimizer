@@ -24,11 +24,14 @@ public sealed class AlertStore(NpgsqlDataSource dataSource)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <returns>Null when the worker has never stored any.</returns>
-    public async Task<AlertSnapshot?> ReadAsync(CancellationToken cancellationToken)
+    /// <param name="known">The timestamp of the alerts that the caller already has.</param>
+    /// <returns>Null when there is nothing else than those.</returns>
+    public async Task<AlertSnapshot?> ReadAsync(DateTimeOffset? known, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = connection.CreateCommand("SELECT timestamp, alerts::text FROM realtime.service_alerts");
+        await using var command = connection.CreateCommand(
+            "SELECT timestamp, alerts::text FROM realtime.service_alerts WHERE timestamp <> @known",
+            ("known", (known ?? DateTimeOffset.UnixEpoch).ToUniversalTime()));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
             ? new AlertSnapshot(

@@ -229,6 +229,42 @@ public sealed class TripPlannerTests
         Assert.Equal(note is null ? null : [note], result.FeasibilityNotes);
     }
 
+    [Fact]
+    public async Task Warns_about_rides_that_the_TTC_has_alerts_for()
+    {
+        ServiceAlert[] alerts =
+        [
+            new(AlertEffect.Detour, "501 detours", "https://example.com/501", [], [new AlertPlace("route-501", null)]),
+            new(AlertEffect.NoService, "No service on 502", null, [], [new AlertPlace("route-502", null)]),
+            new(AlertEffect.ModifiedService, "502 is different", null, [], [new AlertPlace("route-502", null)]),
+            new(AlertEffect.NoService, "Another line", null, [], [new AlertPlace("route-503", null)]),
+        ];
+
+        // There are predictions for both, but the TTC predicts trains for closed lines too
+        var date = new DateOnly(2026, 12, 13);
+        TripDelay[] trips = [new("501", date, [60, 60], [true, true]), new("502", date, [120, 120], [true, true])];
+        var result = await PlanAsync(TwoRides(), TwoRidesNetwork, live: (trips, [LiveFeed.Surface, LiveFeed.Subway]), alerts: alerts);
+
+        Assert.Equal(["Part of this plan may not run. The TTC says: \"No service on 502\""], result.FeasibilityNotes);
+        var leg = Assert.Single(result.Plan.Legs);
+        Assert.Equal("TTC 501, then 502 • 502 may not run • Live times for 501", leg.Notes);
+        Assert.Equal([(StepTiming.Live, 1), (StepTiming.Scheduled, null)], leg.Steps!.Select(step => (step.Timing!.Value, step.DelayMinutes)));
+        Assert.Equal([new StepAlert(AlertEffect.Detour, "501 detours", "https://example.com/501")], leg.Steps![0].Alerts!);
+        Assert.Equal(["No service on 502", "502 is different"], leg.Steps[1].Alerts!.Select(alert => alert.Text));
+    }
+
+    [Theory]
+    [InlineData("2026-12-13", true)]
+    [InlineData("2026-12-15", false)]
+    public async Task Says_so_when_alerts_are_missing(string date, bool expected)
+    {
+        var result = await PlanAsync(
+            TwoRides() with { Date = date }, TwoRidesNetwork, live: ([], [LiveFeed.Surface, LiveFeed.Subway]), hasAlerts: false);
+
+        Assert.Equal(expected ? [AlertTests.NoAlerts] : null, result.FeasibilityNotes);
+        Assert.All(result.Plan.Legs[0].Steps!, step => Assert.Null(step.Alerts));
+    }
+
     // 502 is a subway line in these tests
     private static TestNetwork TwoRidesNetwork => new TestNetwork().FarApart("A", "B", "C")
         .AddTrip("501", "A 10:40, B 10:50").AddTrip("502", "B 10:55, C 11:05")
@@ -335,7 +371,9 @@ public sealed class TripPlannerTests
         Constraint request,
         TestNetwork? network = null,
         IShapeSource? shapes = null,
-        (TripDelay[] Trips, LiveFeed[] Feeds)? live = null)
+        (TripDelay[] Trips, LiveFeed[] Feeds)? live = null,
+        ServiceAlert[]? alerts = null,
+        bool hasAlerts = true)
     {
         var options = new PlannerOptions { SubwayFeedRoutes = ["route-502", "route-502-later"] };
         var planner = new TripPlanner(
@@ -344,6 +382,11 @@ public sealed class TripPlannerTests
         if (live is var (trips, feeds))
         {
             feed = feed! with { Live = LiveTimetable.Create(feed.Router, trips, feeds.ToHashSet(), new DateOnly(2026, 12, 13)) };
+        }
+
+        if (feed is not null && hasAlerts)
+        {
+            feed = feed with { Alerts = new AlertIndex(feed.Router.Timetable, alerts ?? []) };
         }
 
         return planner.PlanAsync(PlanInput.TryRead(request, out _)!, feed, TestContext.Current.CancellationToken);
