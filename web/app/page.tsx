@@ -161,10 +161,7 @@ export default function Home() {
             )}
             
             {plan && (
-              <MapView
-                plan={plan.plan}
-                constraints={constraints}
-              />
+              <MapView plan={plan.plan} />
             )}
             
             {/* Telemetry Dashboard - Always visible for demo */}

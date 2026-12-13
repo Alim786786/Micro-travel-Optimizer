@@ -14,6 +14,7 @@ builder.AddDotnetProject("worker", "../Commute.Worker/Commute.Worker.csproj")
 builder.AddJavaScriptApp("web", "../../../web", "dev")
     .WithNpm(install: true)
     .WithReference(api)
+    .WithEnvironment("BACKEND_URL", api.GetEndpoint("http"))
     .WithHttpEndpoint(port: 3000, env: "PORT")
     .WithExternalHttpEndpoints();
 

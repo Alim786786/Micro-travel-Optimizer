@@ -104,8 +104,3 @@ export function formatTime(minutes: number): string {
   const mins = minutes % 60
   return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`
 }
-
-export function addMinutes(timeStr: string, minutes: number): string {
-  const totalMinutes = parseTime(timeStr) + minutes
-  return formatTime(totalMinutes)
-}
