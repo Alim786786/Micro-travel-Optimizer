@@ -38,7 +38,7 @@ public sealed class StraightLineStreetRouter(DrivingOptions driving) : IStreetRo
 
     private StreetTrip Estimate(StreetProfile profile, GeoPoint from, GeoPoint to)
     {
-        var meters = Walking.DistanceMeters(from.Lat, from.Lon, to.Lat, to.Lon) * Walking.DetourFactor;
+        var meters = Walking.DistanceMeters(from, to) * Walking.DetourFactor;
         var metersPerSecond = profile == StreetProfile.Walk ? Walking.SpeedMetersPerSecond : driving.FreeFlowKmh / 3.6;
         return new StreetTrip(meters / metersPerSecond, meters, IsEstimated: true);
     }

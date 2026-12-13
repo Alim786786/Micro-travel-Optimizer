@@ -80,7 +80,7 @@ internal sealed class TransitTravelTimes(RaptorRouter? router, IReadOnlyList<Geo
 
     private static TravelOption Estimate(GeoPoint from, GeoPoint to, DateTimeOffset departAt)
     {
-        var meters = Walking.DistanceMeters(from.Lat, from.Lon, to.Lat, to.Lon) * Walking.DetourFactor;
+        var meters = Walking.DistanceMeters(from, to) * Walking.DetourFactor;
         var duration = TimeSpan.FromSeconds(meters / EstimatedMetersPerSecond) + EstimatedWait;
         return new TravelOption(TravelMode.Transit, departAt, departAt + duration, meters, IsEstimated: true);
     }

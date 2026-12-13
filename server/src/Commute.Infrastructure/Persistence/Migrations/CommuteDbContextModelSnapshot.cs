@@ -51,6 +51,26 @@ namespace Commute.Infrastructure.Persistence.Migrations
                     b.ToTable("footpaths", "gtfs");
                 });
 
+            modelBuilder.Entity("Commute.Infrastructure.Persistence.GeocodingLookup", b =>
+                {
+                    b.Property<string>("Query")
+                        .HasColumnType("text")
+                        .HasColumnName("query");
+
+                    b.Property<DateTimeOffset>("LookedUpAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("looked_up_at");
+
+                    b.Property<string>("Places")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("places");
+
+                    b.HasKey("Query");
+
+                    b.ToTable("lookups", "geocoding");
+                });
+
             modelBuilder.Entity("Commute.Infrastructure.Persistence.GtfsAgency", b =>
                 {
                     b.Property<int>("FeedId")

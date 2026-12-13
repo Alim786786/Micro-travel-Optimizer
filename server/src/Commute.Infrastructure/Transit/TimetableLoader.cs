@@ -1,5 +1,6 @@
 using System.Data;
 using System.Diagnostics;
+using Commute.Core.Geocoding;
 using Commute.Core.Transit;
 using Commute.Infrastructure.Gtfs;
 using Microsoft.Extensions.Logging;
@@ -8,7 +9,8 @@ using NpgsqlTypes;
 
 namespace Commute.Infrastructure.Transit;
 
-public sealed record LoadedTimetable(int FeedId, RaptorRouter Router);
+/// <summary>Everything kept in memory for one feed, so that it is swapped for the next one as a whole.</summary>
+public sealed record LoadedTimetable(int FeedId, RaptorRouter Router, TransitPlaces Places);
 
 /// <summary>Reads the active GTFS feed from the database into memory.</summary>
 public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<TimetableLoader> logger)
@@ -46,6 +48,7 @@ public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<Timetab
         await AddTripsAsync(connection, feedId, builder, cancellationToken);
         await AddStopTimesAsync(connection, feedId, builder, cancellationToken);
         await AddFootpathsAsync(connection, feedId, builder, cancellationToken);
+        var places = await ReadPlacesAsync(connection, feedId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         var timetable = builder.Build();
@@ -58,7 +61,7 @@ public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<Timetab
                 "Left out {Trips:N0} trips with fewer than two stops or without usable times", builder.SkippedTrips);
         }
 
-        return new LoadedTimetable(feedId, new RaptorRouter(timetable));
+        return new LoadedTimetable(feedId, new RaptorRouter(timetable), places);
     }
 
     private static async Task<(int FeedId, TimetableBuilder Builder)?> CreateBuilderAsync(
@@ -173,6 +176,23 @@ public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<Timetab
             feedId,
             row => builder.AddFootpath(row.GetString(0), row.GetString(1), row.GetInt32(2)),
             cancellationToken);
+
+    private static async Task<TransitPlaces> ReadPlacesAsync(
+        NpgsqlConnection connection, int feedId, CancellationToken cancellationToken)
+    {
+        var (stations, stops) = (new List<KnownPlace>(), new List<KnownPlace>());
+        await ReadAsync(
+            connection,
+            """
+            SELECT name, ST_Y(location), ST_X(location), location_type FROM gtfs.stops
+            WHERE feed_id = @feed AND location_type IN (0, 1) AND name IS NOT NULL AND location IS NOT NULL ORDER BY stop_id
+            """,
+            feedId,
+            row => (row.GetInt32(3) == 1 ? stations : stops)
+                .Add(new KnownPlace(row.GetString(0), new GeoPoint(row.GetDouble(1), row.GetDouble(2)))),
+            cancellationToken);
+        return new TransitPlaces(stations, stops);
+    }
 
     private static async Task ReadAsync(
         NpgsqlConnection connection,

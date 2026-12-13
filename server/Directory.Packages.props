@@ -34,7 +34,9 @@
   </ItemGroup>
 
   <ItemGroup Label="Hosting">
+    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Benchmarks">

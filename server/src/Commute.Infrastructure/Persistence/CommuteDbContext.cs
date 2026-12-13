@@ -18,6 +18,7 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
     public DbSet<GtfsShape> Shapes => Set<GtfsShape>();
     public DbSet<GtfsTransfer> Transfers => Set<GtfsTransfer>();
     public DbSet<Footpath> Footpaths => Set<Footpath>();
+    public DbSet<GeocodingLookup> GeocodingLookups => Set<GeocodingLookup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,6 +66,12 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
         });
         modelBuilder.Entity<Footpath>().ToTable("footpaths", GtfsSchema)
             .HasKey(f => new { f.FeedId, f.FromStopId, f.ToStopId });
+
+        modelBuilder.Entity<GeocodingLookup>(lookup =>
+        {
+            lookup.ToTable("lookups", "geocoding").HasKey(l => l.Query);
+            lookup.Property(l => l.Places).HasColumnType("jsonb");
+        });
 
         // snake_case columns, so hand-written SQL doesn't need quoting
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))

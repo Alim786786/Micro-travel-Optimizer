@@ -11,7 +11,13 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <!-- Npgsql depends on an older patch; referenced directly so every project uses the same version as Design -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Commute.Tests" />
   </ItemGroup>
 
   <!-- Unmodified copy of https://github.com/google/transit/blob/master/gtfs-realtime/proto/gtfs-realtime.proto -->

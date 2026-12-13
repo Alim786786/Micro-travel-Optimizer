@@ -1,3 +1,5 @@
+using Commute.Core.Transit;
+
 namespace Commute.Core;
 
 /// <summary>Estimates walking time from straight-line distance.</summary>
@@ -12,6 +14,8 @@ public static class Walking
 
     public static int EstimateSeconds(double straightLineMeters) =>
         (int)Math.Ceiling(straightLineMeters * DetourFactor / SpeedMetersPerSecond);
+
+    public static double DistanceMeters(GeoPoint from, GeoPoint to) => DistanceMeters(from.Lat, from.Lon, to.Lat, to.Lon);
 
     /// <summary>Straight-line (haversine) distance between two points given in degrees.</summary>
     public static double DistanceMeters(double lat1, double lon1, double lat2, double lon2)
