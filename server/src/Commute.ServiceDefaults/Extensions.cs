@@ -54,7 +54,9 @@ public static class Extensions
             {
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
-                    .AddRuntimeInstrumentation();
+                    .AddRuntimeInstrumentation()
+                    // Our own, such as Commute.Realtime
+                    .AddMeter("Commute.*");
             })
             .WithTracing(tracing =>
             {

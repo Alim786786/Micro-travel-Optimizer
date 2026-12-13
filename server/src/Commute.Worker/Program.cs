@@ -1,5 +1,7 @@
 using Commute.Infrastructure;
 using Commute.Infrastructure.Gtfs;
+using Commute.Infrastructure.Realtime;
+using Commute.Infrastructure.Transit;
 using Commute.Worker.Commands;
 using Npgsql;
 
@@ -23,7 +25,9 @@ builder.Services.AddSingleton<GtfsImporter>();
 builder.Services.AddTransient<ImportGtfsCommand>();
 builder.Services.AddTransient<CheckRealtimeCommand>();
 
-// No background services yet: GTFS-Realtime polling (phase 5) will be registered here.
+// The background worker: it needs the timetable to know what the live feeds are about
+builder.AddTransitRouting();
+builder.AddLiveFeedPolling();
 
 using var host = builder.Build();
 if (command is null)

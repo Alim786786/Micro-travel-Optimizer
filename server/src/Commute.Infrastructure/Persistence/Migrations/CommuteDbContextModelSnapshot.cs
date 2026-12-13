@@ -457,6 +457,59 @@ namespace Commute.Infrastructure.Persistence.Migrations
 
                     b.ToTable("trips", "gtfs");
                 });
+
+            modelBuilder.Entity("Commute.Infrastructure.Persistence.LiveSnapshot", b =>
+                {
+                    b.Property<string>("Feed")
+                        .HasColumnType("text")
+                        .HasColumnName("feed");
+
+                    b.Property<int>("GtfsFeedId")
+                        .HasColumnType("integer")
+                        .HasColumnName("gtfs_feed_id");
+
+                    b.Property<string>("Outcomes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("outcomes");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("timestamp");
+
+                    b.HasKey("Feed");
+
+                    b.ToTable("snapshots", "realtime");
+                });
+
+            modelBuilder.Entity("Commute.Infrastructure.Persistence.LiveTripDelay", b =>
+                {
+                    b.Property<string>("Feed")
+                        .HasColumnType("text")
+                        .HasColumnName("feed");
+
+                    b.Property<string>("TripId")
+                        .HasColumnType("text")
+                        .HasColumnName("trip_id");
+
+                    b.Property<DateOnly>("ServiceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("service_date");
+
+                    b.PrimitiveCollection<int[]>("Delays")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("delays");
+
+                    b.PrimitiveCollection<bool[]>("IsLive")
+                        .IsRequired()
+                        .HasColumnType("boolean[]")
+                        .HasColumnName("is_live");
+
+                    b.HasKey("Feed", "TripId", "ServiceDate");
+
+                    b.ToTable("trip_delays", "realtime");
+                });
 #pragma warning restore 612, 618
         }
     }

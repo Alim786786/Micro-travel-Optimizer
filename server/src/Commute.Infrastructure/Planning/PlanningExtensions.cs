@@ -13,7 +13,7 @@ namespace Commute.Infrastructure.Planning;
 
 public static class PlanningExtensions
 {
-    private const string UserAgentProduct = "MicroCommuteOptimizer/0.1";
+    internal const string UserAgentProduct = "MicroCommuteOptimizer/0.1";
 
     /// <summary>
     /// Registers <see cref="TripPlanner"/> with the geocoding and street routing it needs. Needs

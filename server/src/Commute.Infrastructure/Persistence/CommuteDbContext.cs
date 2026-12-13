@@ -6,6 +6,7 @@ namespace Commute.Infrastructure.Persistence;
 public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> options) : DbContext(options)
 {
     private const string GtfsSchema = "gtfs";
+    private const string RealtimeSchema = "realtime";
 
     public DbSet<GtfsFeed> Feeds => Set<GtfsFeed>();
     public DbSet<GtfsAgency> Agencies => Set<GtfsAgency>();
@@ -19,6 +20,8 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
     public DbSet<GtfsTransfer> Transfers => Set<GtfsTransfer>();
     public DbSet<Footpath> Footpaths => Set<Footpath>();
     public DbSet<GeocodingLookup> GeocodingLookups => Set<GeocodingLookup>();
+    public DbSet<LiveSnapshot> LiveSnapshots => Set<LiveSnapshot>();
+    public DbSet<LiveTripDelay> LiveTripDelays => Set<LiveTripDelay>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,6 +75,14 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
             lookup.ToTable("lookups", "geocoding").HasKey(l => l.Query);
             lookup.Property(l => l.Places).HasColumnType("jsonb");
         });
+
+        modelBuilder.Entity<LiveSnapshot>(snapshot =>
+        {
+            snapshot.ToTable("snapshots", RealtimeSchema).HasKey(s => s.Feed);
+            snapshot.Property(s => s.Outcomes).HasColumnType("jsonb");
+        });
+        modelBuilder.Entity<LiveTripDelay>().ToTable("trip_delays", RealtimeSchema)
+            .HasKey(t => new { t.Feed, t.TripId, t.ServiceDate });
 
         // snake_case columns, so hand-written SQL doesn't need quoting
         foreach (var property in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))
