@@ -1,11 +1,5 @@
 // Global type definitions for the commute optimizer
 
-declare global {
-  interface Window {
-    mapboxgl?: any
-  }
-}
-
 export interface GeocodeResult {
   lat: number
   lon: number
@@ -47,4 +41,3 @@ export interface OptimizationContext {
   preferences: PreferenceWeights
 }
 
-export {}

@@ -74,7 +74,7 @@ describe('greedyOptimize with straight-line matrix', () => {
 })
 
 describe('planRoute', () => {
-  const noKeyGeocoder = new GeocodingService('')
+  const noKeyGeocoder = new GeocodingService()
 
   it('plans the README example end-to-end without any API keys', async () => {
     const constraints = await parseConstraints(

@@ -12,7 +12,7 @@ async function withCoordinates<T extends StopRef>(stop: T, geocoder: GeocodingSe
 
 export async function planRoute(
   constraints: Constraint,
-  geocoder = new GeocodingService(process.env.MAPBOX_TOKEN || '')
+  geocoder = new GeocodingService()
 ): Promise<PlanWithAlternatives> {
   const located: Constraint = {
     ...constraints,

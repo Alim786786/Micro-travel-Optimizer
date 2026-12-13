@@ -1,4 +1,5 @@
-// Geocoding service using Mapbox API
+// Keyword lookup over a few hardcoded Toronto places. Anything it does not recognise is placed
+// downtown. Phase 4 replaces this with TTC stop-name matching and Nominatim on the server.
 export interface GeocodeResult {
   lat: number
   lon: number
@@ -7,56 +8,13 @@ export interface GeocodeResult {
 }
 
 export class GeocodingService {
-  private apiKey: string
-  private baseUrl = 'https://api.mapbox.com/geocoding/v5/mapbox.places'
-
-  constructor(apiKey: string) {
-    this.apiKey = apiKey
-  }
-
-  setApiKey(apiKey: string) {
-    this.apiKey = apiKey
-  }
-
   async geocode(query: string): Promise<GeocodeResult[]> {
-    // If no API key, use fallback immediately
-    if (!this.apiKey) {
-      console.warn('No Mapbox API key found, using fallback coordinates')
-      return [this.getFallbackCoordinates(query)]
-    }
-
-    try {
-      const encodedQuery = encodeURIComponent(query)
-      const url = `${this.baseUrl}/${encodedQuery}.json?access_token=${this.apiKey}&limit=5`
-      
-      const response = await fetch(url)
-      if (!response.ok) {
-        throw new Error(`Geocoding failed: ${response.statusText}`)
-      }
-      
-      const data = await response.json()
-      
-      return data.features.map((feature: any) => ({
-        lat: feature.center[1],
-        lon: feature.center[0],
-        name: feature.place_name,
-        address: feature.place_name
-      }))
-    } catch (error) {
-      console.error('Geocoding error:', error)
-      // Return fallback coordinates
-      return [this.getFallbackCoordinates(query)]
-    }
+    return [this.getFallbackCoordinates(query)]
   }
 
   async geocodeWithFallback(query: string): Promise<GeocodeResult> {
-    const results = await this.geocode(query)
-    if (results.length > 0) {
-      return results[0]
-    }
-    
-    // Fallback to approximate coordinates
-    return this.getFallbackCoordinates(query)
+    const [result] = await this.geocode(query)
+    return result
   }
 
   private getFallbackCoordinates(query: string): GeocodeResult {
@@ -110,5 +68,4 @@ export class GeocodingService {
   }
 }
 
-// Create a singleton instance that gets the API key at runtime
-export const geocodingService = new GeocodingService('')
+export const geocodingService = new GeocodingService()

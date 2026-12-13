@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Plan, Constraint } from '../lib/schema'
-import { createRoutingProvider } from '../lib/routing'
 import { geocodingService } from '../lib/geocoding'
 
 // Dynamically import the map components to avoid SSR issues
@@ -20,12 +19,12 @@ interface MapViewProps {
   constraints: Constraint | null
 }
 
-// Function to get coordinates using real geocoding
+// Look up coordinates by name
 async function getLocationCoordinates(locationName: string): Promise<[number, number]> {
   try {
     console.log(`Geocoding: ${locationName}`)
     
-    // Try the dedicated geocoding service first
+    // Keyword lookup; see lib/geocoding.ts
     const result = await geocodingService.geocodeWithFallback(locationName)
     console.log(`Geocoding result for ${locationName}:`, result)
     
@@ -45,7 +44,6 @@ export default function MapView({ plan, constraints }: MapViewProps) {
   const [routePoints, setRoutePoints] = useState<Array<[number, number]>>([])
   const [isLoading, setIsLoading] = useState(false)
   const [isClient, setIsClient] = useState(false)
-  const [apiKeyLoaded, setApiKeyLoaded] = useState(false)
 
   useEffect(() => {
     setIsClient(true)
@@ -65,32 +63,13 @@ export default function MapView({ plan, constraints }: MapViewProps) {
       }
     }
     
-    // Load API key from server
-    const loadApiKey = async () => {
-      try {
-        const response = await fetch('/api/config')
-        const config = await response.json()
-        if (config.mapboxToken) {
-          geocodingService.setApiKey(config.mapboxToken)
-          console.log('✅ Mapbox API key loaded successfully')
-        } else {
-          console.warn('⚠️ No Mapbox API key found in server config')
-        }
-        setApiKeyLoaded(true)
-      } catch (error) {
-        console.error('Failed to load API key:', error)
-        setApiKeyLoaded(true)
-      }
-    }
-    
-    // Initialize both Leaflet and API key
-    Promise.all([initializeLeaflet(), loadApiKey()])
+    initializeLeaflet()
   }, [])
 
   useEffect(() => {
-    if (!isClient || !apiKeyLoaded) return
+    if (!isClient) return
 
-    // Generate coordinates using real geocoding
+    // Look up coordinates by name
     const generateCoordinates = async () => {
       setIsLoading(true)
       try {
@@ -172,9 +151,9 @@ export default function MapView({ plan, constraints }: MapViewProps) {
     }
 
     generateCoordinates()
-  }, [plan, constraints, isClient, apiKeyLoaded])
+  }, [plan, constraints, isClient])
 
-  if (!isClient || !apiKeyLoaded) {
+  if (!isClient) {
     return (
       <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 p-8">
         <div className="flex items-center mb-6">
@@ -189,7 +168,7 @@ export default function MapView({ plan, constraints }: MapViewProps) {
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent mx-auto mb-4"></div>
             <div className="text-lg font-medium text-gray-700">Loading map...</div>
-            <div className="text-sm text-gray-500 mt-1">Initializing geocoding service</div>
+            <div className="text-sm text-gray-500 mt-1">Starting the map</div>
           </div>
         </div>
       </div>
@@ -280,7 +259,7 @@ export default function MapView({ plan, constraints }: MapViewProps) {
           <strong>Total Stops:</strong> {constraints?.stops?.length || plan.legs?.length || 0}
         </div>
         <div className="text-xs text-gray-500 mt-2">
-          Note: This map uses geocoding for precise locations. Check console for debugging info.
+          Note: Locations are approximate and lines between stops are straight, not real routes.
         </div>
       </div>
     </div>
