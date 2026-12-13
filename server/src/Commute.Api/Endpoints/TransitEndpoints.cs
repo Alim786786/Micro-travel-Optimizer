@@ -1,4 +1,4 @@
-using System.Globalization;
+using Commute.Core.Transit;
 using Commute.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +14,16 @@ public sealed record NearbyStop(string Id, string? Code, string? Name, double La
 
 /// <param name="Type">GTFS route type: 0 = streetcar, 1 = subway, 3 = bus.</param>
 /// <param name="Color">"#RRGGBB", or null when the feed has none.</param>
-public sealed record RouteSummary(string Id, string? ShortName, string? LongName, int Type, string? Color, string? TextColor);
+public sealed record RouteSummary(string Id, string? ShortName, string? LongName, int Type, string? Color, string? TextColor)
+{
+    internal static RouteSummary From(TransitRoute route) => new(
+        route.Id,
+        route.ShortName,
+        route.LongName,
+        route.Type,
+        route.Color is null ? null : "#" + route.Color,
+        route.TextColor is null ? null : "#" + route.TextColor);
+}
 
 /// <summary>GeoJSON with one line per distinct path, because a route has several directions and branches.</summary>
 public sealed record RouteShapeCollection(IReadOnlyList<RouteShapeFeature> Features)
@@ -52,7 +61,6 @@ public static class TransitEndpoints
         return group;
     }
 
-    // The numbers are bound as text so that a malformed one gets the same error body as one out of range
     private static async Task<Results<Ok<List<NearbyStop>>, BadRequest<ErrorResponse>, JsonHttpResult<ErrorResponse>>> GetStopsNearAsync(
         string? lat,
         string? lon,
@@ -60,18 +68,13 @@ public static class TransitEndpoints
         CommuteDbContext dbContext,
         CancellationToken cancellationToken)
     {
-        if (!TryParse(lat, out var latitude) || latitude is not (>= -90 and <= 90))
+        if (Coordinates.Read(nameof(lat), lat, nameof(lon), lon, out var latitude, out var longitude) is { } error)
         {
-            return BadRequest("lat must be a number from -90 to 90.");
-        }
-
-        if (!TryParse(lon, out var longitude) || longitude is not (>= -180 and <= 180))
-        {
-            return BadRequest("lon must be a number from -180 to 180.");
+            return BadRequest(error);
         }
 
         var radiusMeters = DefaultRadiusMeters;
-        if (radius is not null && (!TryParse(radius, out radiusMeters) || radiusMeters is not (> 0 and <= MaxRadiusMeters)))
+        if (radius is not null && (!Coordinates.TryParse(radius, out radiusMeters) || radiusMeters is not (> 0 and <= MaxRadiusMeters)))
         {
             return BadRequest($"radius must be a number of metres, above 0 and up to {MaxRadiusMeters}.");
         }
@@ -154,9 +157,6 @@ public static class TransitEndpoints
 
     private static Task<bool> HasFeedAsync(CommuteDbContext dbContext, CancellationToken cancellationToken) =>
         dbContext.Feeds.AnyAsync(feed => feed.IsActive, cancellationToken);
-
-    private static bool TryParse(string? text, out double value) =>
-        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
     private static BadRequest<ErrorResponse> BadRequest(string error) => TypedResults.BadRequest(new ErrorResponse(error));
 
