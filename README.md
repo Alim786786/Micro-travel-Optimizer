@@ -57,7 +57,7 @@ A sophisticated full-stack web application that combines **natural language proc
 
 ### **Backend & API Integration**
 - **Next.js API Routes** - Serverless functions with edge runtime optimization
-- **.NET 10 backend (scaffold)** - ASP.NET Core API, worker and PostGIS database, run with .NET Aspire or Docker Compose; not used by the website yet
+- **.NET 10 backend (in progress)** - ASP.NET Core API, worker and PostGIS database with the TTC timetable, run with .NET Aspire or Docker Compose; not used by the website yet
 - **OpenStreetMap** - Map tiles, shown with Leaflet
 - **OpenRouteService** - Routing client (`lib/routing/ors.ts`); the planner does not use it yet
 - **Multi-Provider Fallback** - Robust error handling with service redundancy
@@ -88,7 +88,7 @@ A sophisticated full-stack web application that combines **natural language proc
 
 No API keys are needed. The website lives in `web/` and the .NET backend in `server/`.
 
-The backend is a scaffold so far: it has a health check, a version endpoint and an empty PostGIS database. The website doesn't call it yet, so option C is enough to try the planner.
+The backend can import the TTC timetable and serve its stops and routes, but it doesn't plan trips yet. The website doesn't call it, so option C is enough to try the planner.
 
 ### Option A: everything, with .NET Aspire
 
@@ -98,7 +98,9 @@ Needs [Node.js 24](https://nodejs.org), the [.NET 10 SDK](https://dotnet.microso
 dotnet run --project server/src/Commute.AppHost
 ```
 
-This starts PostGIS, the API, the worker and the website, and installs the npm packages. Press Ctrl+C to stop it.
+This starts PostGIS, the API, the worker and the website, and installs the npm packages. Press Ctrl+C to stop it. The database is the one from `docker-compose.yml`, so it is shared with option B, and it keeps running until you stop it with `docker compose stop db`.
+
+On Windows, Smart App Control can block freshly built .NET programs ("An Application Control policy has blocked this file"). If that happens, use option B, which runs the backend in Linux containers.
 
 | What | Where |
 |------|-------|
@@ -127,6 +129,28 @@ cd web
 npm install
 npm run dev
 ```
+
+### Importing the TTC timetable
+
+With the database running (`docker compose up -d db` is enough), run one of these. Importing takes under a minute.
+
+```bash
+# With .NET, from server/
+dotnet run --project src/Commute.Worker -- import-gtfs
+
+# With Docker only, from the repo root
+docker compose run --rm worker import-gtfs
+```
+
+This downloads the TTC's merged feed. You can also give it a URL or the path of another GTFS zip. Importing the same file twice does nothing, and the API keeps serving the old timetable until a new one is complete. [docs/data-sources.md](docs/data-sources.md) explains which feeds the TTC publishes.
+
+Then try these, on port 8080 for Docker or 5154 for Aspire:
+
+| Endpoint | Returns |
+|---|---|
+| `/api/stops/near?lat=43.6453&lon=-79.3806&radius=300` | Stops within a radius in metres (default 500, at most 2000), nearest first |
+| `/api/routes` | Every route |
+| `/api/routes/1/shape` | The route's paths, as GeoJSON |
 
 ### Tests
 
@@ -237,12 +261,12 @@ web/lib/
 ### **Backend Layout**
 ```
 server/src/
-├── Commute.AppHost          # Aspire: starts PostGIS, the API, the worker and the website
+├── Commute.AppHost          # Aspire: starts the compose database, the API, the worker and the website
 ├── Commute.ServiceDefaults  # Telemetry, health checks and HTTP resilience shared by services
-├── Commute.Api              # GET /health, GET /api/version
-├── Commute.Worker           # Host for background jobs (none yet)
-├── Commute.Core             # Domain and algorithms (empty so far)
-└── Commute.Infrastructure   # EF Core DbContext and migrations
+├── Commute.Api              # Health, version, stops and routes endpoints
+├── Commute.Worker           # The import-gtfs and check-realtime commands; no background jobs yet
+├── Commute.Core             # GTFS times and walking-time estimates; planning algorithms later
+└── Commute.Infrastructure   # Database, GTFS import and live feed matching
 ```
 
 ### **Design Patterns & Principles**
