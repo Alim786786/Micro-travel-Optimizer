@@ -1,3 +1,4 @@
+using Commute.Core.Planning;
 using Commute.Core.Transit;
 using Commute.Infrastructure.Transit;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,10 +16,8 @@ internal static class RealTimetable
 
     public static async Task<RaptorRouter> LoadAsync()
     {
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__commutedb") ?? LocalDatabase;
-        await using var dataSource = NpgsqlDataSource.Create(connectionString);
-        var loaded = await new TimetableLoader(dataSource, NullLogger<TimetableLoader>.Instance).LoadAsync(CancellationToken.None)
-            ?? throw new InvalidOperationException("No feed has been imported. Run import-gtfs first.");
+        await using var dataSource = OpenDatabase();
+        var loaded = await LoadAsync(dataSource);
 
         foreach (var departure in Departures)
         {
@@ -30,6 +29,13 @@ internal static class RealTimetable
 
         return loaded.Router;
     }
+
+    public static NpgsqlDataSource OpenDatabase() =>
+        NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("ConnectionStrings__commutedb") ?? LocalDatabase);
+
+    public static async Task<LoadedTimetable> LoadAsync(NpgsqlDataSource dataSource) =>
+        await new TimetableLoader(dataSource, NullLogger<TimetableLoader>.Instance).LoadAsync(CancellationToken.None)
+        ?? throw new InvalidOperationException("No feed has been imported. Run import-gtfs first.");
 
     public static DateTimeOffset ToTime(RaptorRouter router, DateTime local) =>
         router.Timetable.TryFromLocal(local, out var time) ? time : throw new ArgumentException("No such local time.", nameof(local));

@@ -1,5 +1,6 @@
 using Commute.Core;
 using Commute.Core.Transit;
+using Commute.Core.Transit.Live;
 
 namespace Commute.Benchmarks;
 
@@ -10,39 +11,52 @@ namespace Commute.Benchmarks;
 internal static class VerifyRun
 {
     private const int Never = int.MaxValue / 2;
-    private const int SecondsPerDay = 86_400;
 
     public static async Task<bool> RunAsync()
     {
         var router = await RealTimetable.LoadAsync();
         var pairs = RealTimetable.CreatePairs(router);
-        var wrong = 0;
+        var isRight = true;
         foreach (var departure in RealTimetable.Departures)
         {
-            var time = RealTimetable.ToTime(router, departure);
-            var journeyCount = 0;
-            Parallel.ForEach(pairs, pair =>
-            {
-                var journeys = router.FindJourneys(pair.From, pair.To, time);
-                var actual = journeys.Select(j => ((int)(j.ArriveAt - time).TotalSeconds, j.Transfers)).ToList();
-                var expected = Search(router.Timetable, pair.From, pair.To, departure);
-                Interlocked.Add(ref journeyCount, journeys.Count);
-                if (!expected.SequenceEqual(actual))
-                {
-                    Interlocked.Increment(ref wrong);
-                    Console.WriteLine($"{pair} at {departure}: expected {string.Join(' ', expected)} but found {string.Join(' ', actual)}");
-                }
-            });
-
-            Console.WriteLine($"{departure:yyyy-MM-dd HH:mm}: compared {journeyCount} journeys for {pairs.Length} trips");
+            isRight &= Compare(router, pairs, departure, live: null);
         }
 
-        Console.WriteLine(wrong == 0 ? "All the same." : $"{wrong} trips differ.");
+        return isRight;
+    }
+
+    /// <param name="live">Delays to use in both searches.</param>
+    public static bool Compare(RaptorRouter router, (GeoPoint From, GeoPoint To)[] pairs, DateTime departure, LiveTimetable? live)
+    {
+        var time = RealTimetable.ToTime(router, departure);
+        var date = DateOnly.FromDateTime(departure);
+        var window = router.GetWindow(date);
+        var (journeyCount, liveRides, wrong) = (0, 0, 0);
+        Parallel.ForEach(pairs, pair =>
+        {
+            var journeys = router.FindJourneys(pair.From, pair.To, time, live);
+            var actual = journeys.Select(j => ((int)(j.ArriveAt - time).TotalSeconds, j.Transfers)).ToList();
+            var expected = live?.GetDay(date) is { } day
+                ? Search(router.Timetable, pair.From, pair.To, departure, day.Times, window.DayDeltas)
+                : Search(router.Timetable, pair.From, pair.To, departure, new ScheduledTimes(router.Timetable, window), window.DayDeltas);
+            Interlocked.Add(ref journeyCount, journeys.Count);
+            Interlocked.Add(ref liveRides, journeys.Sum(j => j.Legs.Count(leg => leg is RideLeg { Timing.IsLive: true })));
+            if (!expected.SequenceEqual(actual))
+            {
+                Interlocked.Increment(ref wrong);
+                Console.WriteLine($"{pair} at {departure}: expected {string.Join(' ', expected)} but found {string.Join(' ', actual)}");
+            }
+        });
+
+        Console.WriteLine($"{departure:yyyy-MM-dd HH:mm}: compared {journeyCount} journeys for {pairs.Length} trips, with {liveRides} live rides. "
+            + (wrong == 0 ? "All the same." : $"{wrong} trips differ."));
         return wrong == 0;
     }
 
     /// <returns>Seconds after the departure and transfers, fastest first.</returns>
-    private static List<(int Arrival, int Transfers)> Search(Timetable timetable, GeoPoint from, GeoPoint to, DateTime departure)
+    private static List<(int Arrival, int Transfers)> Search<TTimes>(
+        Timetable timetable, GeoPoint from, GeoPoint to, DateTime departure, TTimes times, int[] dayDeltas)
+        where TTimes : struct, ITripTimes
     {
         var defaults = new RaptorOptions();
         var start = (int)departure.TimeOfDay.TotalSeconds;
@@ -68,9 +82,9 @@ internal static class VerifyRun
         {
             var arrivals = new int[ready.Length];
             Array.Fill(arrivals, Never);
-            for (var delta = -1; delta <= 1; delta++)
+            for (var day = 0; day < dayDeltas.Length; day++)
             {
-                RideEveryTrip(timetable, DateOnly.FromDateTime(departure).AddDays(delta), delta * SecondsPerDay, ready, arrivals);
+                RideEveryTrip(timetable, DateOnly.FromDateTime(departure).AddDays(dayDeltas[day]), day, times, ready, arrivals);
             }
 
             var fastest = arrivals.Zip(egress, (arrival, walk) => arrival + walk).Min();
@@ -95,7 +109,8 @@ internal static class VerifyRun
         return result;
     }
 
-    private static void RideEveryTrip(Timetable timetable, DateOnly date, int offset, int[] ready, int[] arrivals)
+    private static void RideEveryTrip<TTimes>(Timetable timetable, DateOnly date, int day, TTimes times, int[] ready, int[] arrivals)
+        where TTimes : struct, ITripTimes
     {
         foreach (var pattern in timetable.Patterns)
         {
@@ -106,7 +121,13 @@ internal static class VerifyRun
 
             for (var i = 0; i < pattern.TripCount; i++)
             {
-                var stopTime = timetable.TripFirstStopTime[timetable.PatternTrips[pattern.FirstTrip + i]];
+                var trip = timetable.PatternTrips[pattern.FirstTrip + i];
+                if (times.IsCancelled(trip, day))
+                {
+                    continue;
+                }
+
+                var stopTime = timetable.TripFirstStopTime[trip];
                 var isOnBoard = false;
                 for (var position = 0; position < pattern.StopCount; position++)
                 {
@@ -114,10 +135,10 @@ internal static class VerifyRun
                     var use = timetable.PatternStopUses[pattern.FirstStop + position];
                     if (isOnBoard && use.HasFlag(StopUse.Alight))
                     {
-                        arrivals[stop] = Math.Min(arrivals[stop], timetable.Arrivals[stopTime + position] + offset);
+                        arrivals[stop] = Math.Min(arrivals[stop], times.Arrival(stopTime + position, day));
                     }
 
-                    isOnBoard |= use.HasFlag(StopUse.Board) && ready[stop] <= timetable.Departures[stopTime + position] + offset;
+                    isOnBoard |= use.HasFlag(StopUse.Board) && ready[stop] <= times.Departure(stopTime + position, day);
                 }
             }
         }

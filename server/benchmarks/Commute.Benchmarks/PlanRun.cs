@@ -15,21 +15,27 @@ internal static class PlanRun
     {
         var router = await RealTimetable.LoadAsync();
         var feed = new LoadedTimetable(0, router, new TransitPlaces([], []));
+        await RunAsync(feed, new DateTime(2026, 12, 9, 9, 0, 0), [3, 5, 10, 15]);
+    }
+
+    /// <param name="start">When every plan starts.</param>
+    public static async Task RunAsync(LoadedTimetable feed, DateTime start, int[] sizes)
+    {
         var options = new PlannerOptions();
         var planner = new TripPlanner(
             new PlaceLocator(new NoGeocoder()), new StraightLineStreetRouter(options.Driving), new NoShapes(), options, TimeProvider.System);
 
         // The first plans are for the JIT
-        foreach (var (stops, isWarmUp) in new[] { (5, true), (3, false), (5, false), (10, false), (15, false) })
+        foreach (var (stops, isWarmUp) in sizes.Select(size => (size, false)).Prepend((5, true)))
         {
-            var requests = CreateRequests(router, stops).Select(request => PlanInput.TryRead(request, out var error)
+            var requests = CreateRequests(feed.Router, stops, start).Select(request => PlanInput.TryRead(request, out var error)
                 ?? throw new InvalidOperationException(error)).ToList();
             var milliseconds = new List<double>();
             foreach (var request in requests)
             {
-                var start = Stopwatch.GetTimestamp();
+                var started = Stopwatch.GetTimestamp();
                 await planner.PlanAsync(request, feed, CancellationToken.None);
-                milliseconds.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                milliseconds.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             }
 
             if (!isWarmUp)
@@ -40,8 +46,8 @@ internal static class PlanRun
         }
     }
 
-    /// <summary>Each starts on a Wednesday at 9:00. A third of the stops has a window of an hour.</summary>
-    private static IEnumerable<Constraint> CreateRequests(RaptorRouter router, int stops)
+    /// <summary>A third of the stops has a window of an hour, in the 8 hours after the start.</summary>
+    private static IEnumerable<Constraint> CreateRequests(RaptorRouter router, int stops, DateTime start)
     {
         var random = new Random(stops);
         var points = RealTimetable.CreatePairs(router).SelectMany(pair => new[] { pair.From, pair.To }).ToArray();
@@ -53,14 +59,14 @@ internal static class PlanRun
             yield return new Constraint
             {
                 Origin = new StopRef { Name = "Origin", Lat = center.Lat, Lon = center.Lon },
-                Date = "2026-12-09",
-                StartAfter = "09:00",
+                Date = $"{start:yyyy-MM-dd}",
+                StartAfter = $"{start:HH:mm}",
                 Stops =
                 [
                     .. Enumerable.Range(0, stops).Select(stop =>
                     {
                         var point = near[random.Next(near.Length)];
-                        var opens = random.Next(9, 17);
+                        var opens = Math.Min(start.Hour + random.Next(8), 22);
                         return new Stop
                         {
                             Name = $"Stop {stop}",
