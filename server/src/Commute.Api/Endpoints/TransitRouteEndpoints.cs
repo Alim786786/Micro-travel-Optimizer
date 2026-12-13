@@ -71,16 +71,16 @@ public static class TransitRouteEndpoints
         }
 
         var timetable = router.Timetable;
-        if (!timetable.TryFromLocal(local, out var time))
-        {
-            return BadRequest("departAt does not exist: the clocks skip that hour.");
-        }
-
-        if (!timetable.Covers(time))
+        if (!timetable.Covers(local))
         {
             return BadRequest(string.Create(
                 CultureInfo.InvariantCulture,
                 $"departAt must be from {timetable.StartDate:yyyy-MM-dd} to {timetable.EndDate:yyyy-MM-dd}, the dates in the imported timetable."));
+        }
+
+        if (!timetable.TryFromLocal(local, out var time))
+        {
+            return BadRequest("departAt does not exist: the clocks skip that hour.");
         }
 
         var journeys = router.FindJourneys(new GeoPoint(startLat, startLon), new GeoPoint(endLat, endLon), time);

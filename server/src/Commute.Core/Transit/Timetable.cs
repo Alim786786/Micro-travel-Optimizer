@@ -75,12 +75,15 @@ public sealed class Timetable
     internal int LastArrival { get; init; }
 
     /// <summary>
-    /// Whether the feed says anything about this moment. The last date's trips run on after midnight, and until
+    /// Whether the feed says anything about this local time. The last date's trips run on after midnight, and until
     /// they end the next morning still counts.
     /// </summary>
-    public bool Covers(DateTimeOffset time) =>
-        ToLocalDate(time) >= StartDate
-        && (ToLocalDate(time) <= EndDate || time <= DayStart(EndDate).AddSeconds(LastArrival));
+    public bool Covers(DateTime local)
+    {
+        var date = DateOnly.FromDateTime(local);
+        var lastArrival = TimeZoneInfo.ConvertTime(DayStart(EndDate).AddSeconds(LastArrival), TimeZone).DateTime;
+        return date >= StartDate && (date <= EndDate || local <= lastArrival);
+    }
 
     /// <summary>
     /// Adds the UTC offset to a local time. False when the clocks skip that time in spring. A time that happens

@@ -98,17 +98,23 @@ public sealed class TransitRouteTests(PostgisFixture postgis) : IClassFixture<Po
     [InlineData(Points, "departAt must be a local time in Toronto without an offset, such as 2026-12-09T08:00.")]
     [InlineData(Points + "&departAt=08:00", "departAt must be a local time in Toronto without an offset, such as 2026-12-09T08:00.")]
     [InlineData(Points + "&departAt=2026-12-09T08:00Z", "departAt must be a local time in Toronto without an offset, such as 2026-12-09T08:00.")]
-    [InlineData(Points + "&departAt=2026-03-08T02:30", "departAt does not exist: the clocks skip that hour.")]
     [InlineData(Points + "&departAt=2026-10-31T23:59", "departAt must be from 2026-11-01 to 2027-01-01, the dates in the imported timetable.")]
     [InlineData(Points + "&departAt=2027-01-02T01:11", "departAt must be from 2026-11-01 to 2027-01-01, the dates in the imported timetable.")]
+    [InlineData(Points + "&departAt=0001-01-01T00:00", "departAt must be from 2026-11-01 to 2027-01-01, the dates in the imported timetable.")]
+    [InlineData(Points + "&departAt=9999-12-31T23:59", "departAt must be from 2026-11-01 to 2027-01-01, the dates in the imported timetable.")]
     public async Task Rejects_bad_input(string query, string error)
     {
         await ImportAndWaitAsync();
 
-        var response = await _client.GetAsync($"/api/transit/route?{query}", CancellationToken);
+        await AssertBadRequestAsync(query, error);
+    }
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(error, (await response.Content.ReadFromJsonAsync<ErrorResponse>(CancellationToken))!.Error);
+    [Fact]
+    public async Task Rejects_a_time_the_clocks_skip()
+    {
+        await ImportAndWaitAsync(("calendar.txt", TinyFeed.Read("calendar.txt").Replace("20261231", "20270331", StringComparison.Ordinal)));
+
+        await AssertBadRequestAsync($"{Points}&departAt=2027-03-14T02:30", "departAt does not exist: the clocks skip that hour.");
     }
 
     [Fact]
@@ -141,6 +147,14 @@ public sealed class TransitRouteTests(PostgisFixture postgis) : IClassFixture<Po
 
         Assert.NotSame(oldRouter, Timetables.Router);
         Assert.Equal((30, 20), (ArrivalMinute(Timetables.Router!), ArrivalMinute(oldRouter)));
+    }
+
+    private async Task AssertBadRequestAsync(string query, string error)
+    {
+        var response = await _client.GetAsync($"/api/transit/route?{query}", CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(error, (await response.Content.ReadFromJsonAsync<ErrorResponse>(CancellationToken))!.Error);
     }
 
     private static int ArrivalMinute(RaptorRouter router)

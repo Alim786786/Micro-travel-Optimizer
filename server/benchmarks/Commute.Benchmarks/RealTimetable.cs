@@ -22,7 +22,7 @@ internal static class RealTimetable
 
         foreach (var departure in Departures)
         {
-            if (!loaded.Router.Timetable.Covers(ToTime(loaded.Router, departure)))
+            if (!loaded.Router.Timetable.Covers(departure))
             {
                 throw new InvalidOperationException($"The imported feed does not cover {departure:yyyy-MM-dd}. Change {nameof(Departures)}.");
             }

@@ -324,8 +324,7 @@ public sealed class RaptorRouterTests
     {
         var timetable = new TestNetwork().FarApart("A", "B").AddTrip("T", "A 25:00, B 25:30").Build();
 
-        Assert.True(timetable.TryFromLocal(DateTime.Parse(local, CultureInfo.InvariantCulture), out var time));
-        Assert.Equal(expected, timetable.Covers(time));
+        Assert.Equal(expected, timetable.Covers(DateTime.Parse(local, CultureInfo.InvariantCulture)));
     }
 
     [Fact]
