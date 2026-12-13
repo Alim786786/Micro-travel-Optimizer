@@ -82,7 +82,7 @@ internal sealed class ServiceWindow
 
     /// <summary>
     /// The same window for other times, such as live delays. Trips that now overtake each other are put in separate
-    /// runs. That makes it too slow to do for each query: do it once each time the delays change.
+    /// runs, and cancelled ones are left out. That makes it too slow to do for each query: do it once each time the delays change.
     /// </summary>
     public ServiceWindow WithTimes<TTimes>(TTimes times) where TTimes : struct, ITripTimes
     {
@@ -91,9 +91,18 @@ internal sealed class ServiceWindow
         foreach (var run in Runs)
         {
             var stopCount = _timetable.Patterns[run.Pattern].StopCount;
-            var trips = RunTrips.AsSpan(run.FirstTrip, run.TripCount);
+            var trips = RunTrips.AsSpan(run.FirstTrip, run.TripCount).ToArray();
+            if (Array.Exists(trips, trip => times.IsCancelled(trip, run.Day)))
+            {
+                trips = Array.FindAll(trips, trip => !times.IsCancelled(trip, run.Day));
+                if (trips.Length == 0)
+                {
+                    continue;
+                }
+            }
+
             var groups = TripOrder.IsFifo(trips, _timetable.TripFirstStopTime, stopCount, times, run.Day)
-                ? [trips.ToArray()]
+                ? [trips]
                 : TripOrder.Split(trips, _timetable.TripFirstStopTime, stopCount, times, run.Day);
 
             foreach (var group in groups)

@@ -14,6 +14,7 @@ public sealed record WalkLeg(Place From, Place To, DateTimeOffset DepartAt, Date
     : Leg(From, To, DepartAt, ArriveAt);
 
 /// <param name="Path">For looking up where the ride goes.</param>
+/// <param name="Timing">What <paramref name="DepartAt"/> is based on.</param>
 public sealed record RideLeg(
     Place From,
     Place To,
@@ -22,7 +23,15 @@ public sealed record RideLeg(
     TransitRoute Route,
     string? Headsign,
     string TripId,
-    RidePath Path) : Leg(From, To, DepartAt, ArriveAt);
+    RidePath Path,
+    RideTiming Timing = default) : Leg(From, To, DepartAt, ArriveAt);
+
+/// <param name="IsLive">Whether the departure is a current prediction.</param>
+/// <param name="Delay">
+/// Compared to the timetable; negative when early. Without a prediction for this stop it can still be known that the
+/// trip is late.
+/// </param>
+public readonly record struct RideTiming(bool IsLive, TimeSpan Delay);
 
 /// <param name="ShapeId">The line the trip follows on the map, if the feed has one.</param>
 /// <param name="Pattern">Which of the timetable's patterns the trip belongs to.</param>

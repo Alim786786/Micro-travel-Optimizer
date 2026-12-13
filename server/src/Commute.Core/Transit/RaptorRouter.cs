@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Commute.Core.Transit.Live;
 
 namespace Commute.Core.Transit;
 
@@ -48,9 +49,16 @@ public sealed class RaptorRouter(Timetable timetable, RaptorOptions? options = n
     /// The journeys for which no other arrives as early with as few transfers, fastest first. Empty when there is
     /// no way to get there in time.
     /// </summary>
-    public IReadOnlyList<Journey> FindJourneys(GeoPoint from, GeoPoint to, DateTimeOffset departAt)
+    /// <param name="live">Current delays, made for this router. Null for the published times.</param>
+    public IReadOnlyList<Journey> FindJourneys(GeoPoint from, GeoPoint to, DateTimeOffset departAt, LiveTimetable? live = null)
     {
-        var window = GetWindow(timetable.ToLocalDate(departAt));
+        var date = timetable.ToLocalDate(departAt);
+        if (live?.GetDay(date) is { } day)
+        {
+            return FindJourneys(from, to, departAt, day.Window, day.Times);
+        }
+
+        var window = GetWindow(date);
         return FindJourneys(from, to, departAt, window, new ScheduledTimes(timetable, window));
     }
 
@@ -266,10 +274,13 @@ public sealed class RaptorRouter(Timetable timetable, RaptorOptions? options = n
             var run = window.Runs[ride.Run];
             var stopTime = timetable.TripFirstStopTime[ride.Trip];
             var boardStop = timetable.PatternStops[timetable.Patterns[run.Pattern].FirstStop + ride.BoardPosition];
-            var boardAt = times.Departure(stopTime + ride.BoardPosition, run.Day);
+            var boardStopTime = stopTime + ride.BoardPosition;
+            var boardAt = times.Departure(boardStopTime, run.Day);
+            var scheduled = timetable.Departures[boardStopTime] + window.DayOffsets[run.Day];
+            var timing = new RideTiming(times.IsLive(boardStopTime, run.Day), TimeSpan.FromSeconds(boardAt - scheduled));
             var trip = timetable.Trips[ride.Trip];
             var path = new RidePath(trip.ShapeId, run.Pattern, ride.BoardPosition, ride.AlightPosition);
-            builder.AddRide(trip, path, boardStop, boardAt, stop, times.Arrival(stopTime + ride.AlightPosition, run.Day));
+            builder.AddRide(trip, path, timing, boardStop, boardAt, stop, times.Arrival(stopTime + ride.AlightPosition, run.Day));
 
             // Back to the round that set the ready time: later ones copied it
             round--;

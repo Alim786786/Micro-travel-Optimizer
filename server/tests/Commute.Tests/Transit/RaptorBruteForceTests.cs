@@ -1,5 +1,6 @@
 using Commute.Core;
 using Commute.Core.Transit;
+using Commute.Core.Transit.Live;
 
 namespace Commute.Tests.Transit;
 
@@ -24,7 +25,7 @@ public sealed class RaptorBruteForceTests
     [InlineData((23 * 60) + 30, true)]
     public void Finds_the_same_journeys_as_trying_everything(int minuteOfDay, bool withDelays)
     {
-        var (found, withTransfers, walks, resplit) = (0, 0, 0, 0);
+        var (found, withTransfers, walks, resplit, live) = (0, 0, 0, 0, 0);
         Parallel.For(0, NetworksPerCase, seed =>
         {
             var random = new Random((seed * 10_000) + minuteOfDay);
@@ -38,19 +39,15 @@ public sealed class RaptorBruteForceTests
             Assert.True(timetable.TryFromLocal(local, out var departAt));
             var router = new RaptorRouter(timetable, Options);
 
-            IReadOnlyList<Journey> journeys;
+            LiveTimetable? liveTimetable = null;
             if (withDelays)
             {
-                var window = router.GetWindow(Date);
-                var times = new DelayedTimes(timetable, window, delays);
-                var delayedWindow = window.WithTimes(times);
-                Interlocked.Add(ref resplit, delayedWindow.Runs.Length - window.Runs.Length);
-                journeys = router.FindJourneys(from, to, departAt, delayedWindow, times);
+                var tripDelays = delays.Select(item => item.Value.ToTripDelay(network, item.Key.Trip, Date.AddDays(item.Key.DayDelta))).ToList();
+                liveTimetable = LiveTimetable.Create(router, tripDelays, new HashSet<LiveFeed>(), Date);
+                Interlocked.Add(ref resplit, Math.Max(0, liveTimetable.GetDay(Date)!.Value.Window.Runs.Length - router.GetWindow(Date).Runs.Length));
             }
-            else
-            {
-                journeys = router.FindJourneys(from, to, departAt);
-            }
+
+            var journeys = router.FindJourneys(from, to, departAt, liveTimetable);
 
             var expected = new BruteForce(network, delays, to, minuteOfDay * 60).FindFrom(from);
             var actual = journeys.Select(j => ((int)(j.ArriveAt - departAt).TotalSeconds + (minuteOfDay * 60), j.Transfers));
@@ -63,14 +60,16 @@ public sealed class RaptorBruteForceTests
             Interlocked.Add(ref found, journeys.Count);
             Interlocked.Add(ref withTransfers, journeys.Count(j => j.Transfers > 0));
             Interlocked.Add(ref walks, journeys.Count(j => j.Legs is [WalkLeg]));
+            Interlocked.Add(ref live, journeys.Sum(j => j.Legs.Count(leg => leg is RideLeg { Timing.IsLive: true })));
         });
 
         // The comparison proves little if the networks are too sparse to travel in
-        TestContext.Current.TestOutputHelper!.WriteLine($"{found} journeys, {withTransfers} with transfers, {walks} walks, {resplit} runs split");
+        TestContext.Current.TestOutputHelper!.WriteLine($"{found} journeys, {withTransfers} with transfers, {walks} walks, {resplit} runs split, {live} live rides");
         Assert.True(found > NetworksPerCase / 2, $"Only {found} journeys");
         Assert.True(withTransfers > NetworksPerCase / 8, $"Only {withTransfers} journeys with transfers");
         Assert.InRange(walks, 1, found / 2);
         Assert.True(!withDelays || resplit > NetworksPerCase / 10, $"Delays split only {resplit} runs");
+        Assert.Equal(withDelays, live > 0);
     }
 
     // A Wednesday, with no clock change near it
@@ -133,17 +132,25 @@ public sealed class RaptorBruteForceTests
         return network;
     }
 
-    /// <summary>Delays that start somewhere along a trip on one service day, large enough to make trips overtake.</summary>
-    private static Dictionary<(string Trip, int DayDelta), (int FromPosition, int Seconds)> CreateDelays(Random random, TestNetwork network)
+    /// <summary>
+    /// Made-up live data for a third of the trips on each service day: delays that start somewhere along the trip and
+    /// are large enough to overtake, trips that are early from the start, and cancelled ones.
+    /// </summary>
+    private static Dictionary<(string Trip, int DayDelta), Delay> CreateDelays(Random random, TestNetwork network)
     {
-        var delays = new Dictionary<(string, int), (int, int)>();
+        var delays = new Dictionary<(string, int), Delay>();
         foreach (var trip in network.Trips)
         {
             for (var delta = -1; delta <= 1; delta++)
             {
                 if (random.Next(3) == 0)
                 {
-                    delays.Add((trip.Id, delta), (random.Next(trip.Calls.Count), random.Next(1, 40) * 60));
+                    delays.Add((trip.Id, delta), random.Next(6) switch
+                    {
+                        0 => new Delay(0, 0, IsCancelled: true),
+                        1 => new Delay(0, random.Next(-10, 0) * 60),
+                        _ => new Delay(random.Next(trip.Calls.Count), random.Next(1, 40) * 60),
+                    });
                 }
             }
         }
@@ -154,7 +161,7 @@ public sealed class RaptorBruteForceTests
     /// <summary>Checks that a journey can really be made: each leg exists, and starts where and after the one before ended.</summary>
     private static void CheckLegs(
         TestNetwork network,
-        Dictionary<(string Trip, int DayDelta), (int FromPosition, int Seconds)> delays,
+        Dictionary<(string Trip, int DayDelta), Delay> delays,
         Journey journey,
         GeoPoint from,
         GeoPoint to,
@@ -183,9 +190,11 @@ public sealed class RaptorBruteForceTests
                     var times = BruteForce.TimesOn(trip, delta, delays);
                     var start = (int)(ride.DepartAt.DateTime - departAt.Date).TotalSeconds;
                     var end = (int)(ride.ArriveAt.DateTime - departAt.Date).TotalSeconds;
-                    return network.Runs(trip.Service, Date.AddDays(delta))
+                    var delay = delays.GetValueOrDefault((trip.Id, delta));
+                    return !delay.IsCancelled && network.Runs(trip.Service, Date.AddDays(delta))
                         && Enumerable.Range(0, times.Count).Any(i =>
                             times[i].Stop == ride.From.StopId && times[i].CanBoard && times[i].Departure == start
+                            && ride.Timing == delay.At(i)
                             && times.Skip(i + 1).Any(c => c.Stop == ride.To.StopId && c.CanAlight && c.Arrival == end));
                 });
             }
@@ -198,11 +207,29 @@ public sealed class RaptorBruteForceTests
         }
     }
 
+    private readonly record struct Delay(int FromPosition, int Seconds, bool IsCancelled = false)
+    {
+        public RideTiming At(int position) =>
+            Seconds != 0 && position >= FromPosition ? new RideTiming(IsLive: true, TimeSpan.FromSeconds(Seconds)) : default;
+
+        public TripDelay ToTripDelay(TestNetwork network, string tripId, DateOnly date)
+        {
+            if (IsCancelled)
+            {
+                return TripDelay.Cancelled(tripId, date);
+            }
+
+            RideTiming[] timings = [.. Enumerable.Range(0, network.Trips.Single(trip => trip.Id == tripId).Calls.Count).Select(At)];
+            return new TripDelay(
+                tripId, date, [.. timings.Select(timing => (int)timing.Delay.TotalSeconds)], [.. timings.Select(timing => timing.IsLive)]);
+        }
+    }
+
     private static GeoPoint PointOf(Place place) => new(place.Lat, place.Lon);
 
     private sealed class BruteForce(
         TestNetwork network,
-        Dictionary<(string Trip, int DayDelta), (int FromPosition, int Seconds)> delays,
+        Dictionary<(string Trip, int DayDelta), Delay> delays,
         GeoPoint to,
         int departure)
     {
@@ -217,7 +244,7 @@ public sealed class RaptorBruteForceTests
         [
             .. from delta in Enumerable.Range(-1, 3)
                from trip in network.Trips
-               where network.Runs(trip.Service, Date.AddDays(delta))
+               where network.Runs(trip.Service, Date.AddDays(delta)) && !delays.GetValueOrDefault((trip.Id, delta)).IsCancelled
                select TimesOn(trip, delta, delays).ToArray(),
         ];
 
@@ -256,9 +283,9 @@ public sealed class RaptorBruteForceTests
         public static List<TestNetwork.Call> TimesOn(
             TestNetwork.Trip trip,
             int dayDelta,
-            Dictionary<(string Trip, int DayDelta), (int FromPosition, int Seconds)> delays)
+            Dictionary<(string Trip, int DayDelta), Delay> delays)
         {
-            var (fromPosition, seconds) = delays.GetValueOrDefault((trip.Id, dayDelta));
+            var (fromPosition, seconds, _) = delays.GetValueOrDefault((trip.Id, dayDelta));
             return [.. trip.Calls.Select((call, position) =>
             {
                 var shift = (dayDelta * 86_400) + (position >= fromPosition ? seconds : 0);
@@ -318,38 +345,5 @@ public sealed class RaptorBruteForceTests
                 }
             }
         }
-    }
-
-    /// <summary>What phase 5 will do with live data: the timetable plus a delay per stop time and service day.</summary>
-    private readonly struct DelayedTimes : ITripTimes
-    {
-        private readonly ScheduledTimes _scheduled;
-        private readonly int[][] _delays;
-
-        public DelayedTimes(
-            Timetable timetable,
-            ServiceWindow window,
-            Dictionary<(string Trip, int DayDelta), (int FromPosition, int Seconds)> delays)
-        {
-            _scheduled = new ScheduledTimes(timetable, window);
-            _delays = [.. window.DayDeltas.Select(_ => new int[timetable.StopTimeCount])];
-            foreach (var pattern in timetable.Patterns)
-            {
-                foreach (var trip in timetable.PatternTrips.AsSpan(pattern.FirstTrip, pattern.TripCount))
-                {
-                    for (var day = 0; day < window.DayDeltas.Length; day++)
-                    {
-                        if (delays.TryGetValue((timetable.Trips[trip].Id, window.DayDeltas[day]), out var delay))
-                        {
-                            _delays[day].AsSpan(timetable.TripFirstStopTime[trip], pattern.StopCount)[delay.FromPosition..].Fill(delay.Seconds);
-                        }
-                    }
-                }
-            }
-        }
-
-        public int Arrival(int stopTime, int day) => _scheduled.Arrival(stopTime, day) + _delays[day][stopTime];
-
-        public int Departure(int stopTime, int day) => _scheduled.Departure(stopTime, day) + _delays[day][stopTime];
     }
 }

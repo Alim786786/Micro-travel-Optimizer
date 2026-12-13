@@ -17,6 +17,14 @@ internal interface ITripTimes
 
     /// <inheritdoc cref="Arrival"/>
     int Departure(int stopTime, int day);
+
+    /// <summary>Whether the time of this stop is a current prediction.</summary>
+    /// <inheritdoc cref="Arrival" path="/param"/>
+    bool IsLive(int stopTime, int day);
+
+    /// <summary>Only asked while a <see cref="ServiceWindow"/> is built, not during a search.</summary>
+    /// <inheritdoc cref="Arrival" path="/param[@name='day']"/>
+    bool IsCancelled(int trip, int day);
 }
 
 /// <summary>The published timetable, without delays.</summary>
@@ -30,4 +38,8 @@ internal readonly struct ScheduledTimes(int[] arrivals, int[] departures, int[] 
     public int Arrival(int stopTime, int day) => arrivals[stopTime] + dayOffsets[day];
 
     public int Departure(int stopTime, int day) => departures[stopTime] + dayOffsets[day];
+
+    public bool IsLive(int stopTime, int day) => false;
+
+    public bool IsCancelled(int trip, int day) => false;
 }
