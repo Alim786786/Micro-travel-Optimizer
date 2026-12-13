@@ -14,6 +14,8 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 }
 
 app.MapDefaultEndpoints();
-app.MapGroup("/api").MapVersionEndpoints();
+app.MapGroup("/api")
+    .MapVersionEndpoints()
+    .MapTransitEndpoints();
 
 app.Run();
