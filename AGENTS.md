@@ -110,7 +110,7 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 - **Speed:** a plan with 3 stops takes about 12 ms, and one with 10 stops 0.8 s ([docs/performance.md](docs/performance.md)).
 - **Not checked:** OpenRouteService with a real key (tests use made-up answers), and `calendar_dates` exceptions on real data, because the TTC feed has none.
 - **Aspire** has not been run since phase 2. Then it started the compose database, the API (serving the imported feed) and the website. Smart App Control blocked the worker, and on an earlier run the API too.
-- **The GitHub Actions workflow** passed (both jobs) for phases 1, 2 and 3. Phases 4a and 4b have not been pushed.
+- **The GitHub Actions workflow** passed (both jobs) for phases 1 to 4b.
 
 ### 2.5 README accuracy
 
