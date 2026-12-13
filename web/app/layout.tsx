@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css'
 
 export const metadata: Metadata = {
   title: 'Micro-Commute Optimizer',
-  description: 'Optimize your daily commute with AI-powered route planning',
+  description: 'Plan a day with several stops in Toronto, by TTC, on foot or by car',
 }
 
 export default function RootLayout({

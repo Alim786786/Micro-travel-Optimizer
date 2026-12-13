@@ -8,14 +8,16 @@ import MapView from '../components/MapView'
 import PreferenceToggles from '../components/PreferenceToggles'
 import TelemetryDemo from '../components/TelemetryDemo'
 import PersonalizationPanel from '../components/PersonalizationPanel'
-import { Constraint, Plan, PlanWithAlternatives } from '../lib/schema'
+import { Constraint, PlanWithAlternatives } from '../lib/schema'
 
 export default function Home() {
   const [constraints, setConstraints] = useState<Constraint | null>(null)
   const [plan, setPlan] = useState<PlanWithAlternatives | null>(null)
+  const [usesRideService, setUsesRideService] = useState(false) // in the plan shown, whatever is ticked now
   const [explanation, setExplanation] = useState<string>('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string>('')
+  const [planError, setPlanError] = useState<string>('')
 
   const handleParseConstraints = async (text: string) => {
     setIsLoading(true)
@@ -33,7 +35,14 @@ export default function Home() {
       }
       
       const data = await response.json()
-      setConstraints(data.constraints)
+      // The date and the choice of car aren't part of the text
+      setConstraints({
+        ...data.constraints,
+        date: constraints?.date,
+        preferences: { ...data.constraints.preferences, driveWith: constraints?.preferences?.driveWith },
+      })
+      setPlan(null)
+      setPlanError('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to parse constraints')
     } finally {
@@ -45,7 +54,9 @@ export default function Home() {
     if (!constraints) return
     
     setIsLoading(true)
-    setError('')
+    setPlanError('')
+    setPlan(null)
+    setExplanation('')
     
     try {
       const response = await fetch('/api/plan', {
@@ -54,12 +65,13 @@ export default function Home() {
         body: JSON.stringify({ constraints }),
       })
       
+      const data = await response.json()
       if (!response.ok) {
-        throw new Error('Failed to generate plan')
+        throw new Error(data.error)
       }
       
-      const data = await response.json()
       setPlan(data)
+      setUsesRideService(constraints.preferences?.driveWith === 'ride_service')
       
       // Generate explanation
       const explainResponse = await fetch('/api/explain', {
@@ -73,7 +85,7 @@ export default function Home() {
         setExplanation(explainData.explanation)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate plan')
+      setPlanError((err instanceof Error && err.message) || 'Failed to generate plan')
     } finally {
       setIsLoading(false)
     }
@@ -96,7 +108,7 @@ export default function Home() {
               </h1>
             </div>
             <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-              Tell us about your day and we&apos;ll optimize your route with AI-powered planning
+              Tell us about your day and we&apos;ll plan your route with the TTC timetable
             </p>
           </div>
         </div>
@@ -146,6 +158,11 @@ export default function Home() {
                       </div>
                     )}
                   </button>
+                  {planError && (
+                    <div role="alert" className="mt-4 p-4 bg-red-50 border-2 border-red-200 text-red-700 rounded-xl">
+                      {planError}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -156,6 +173,7 @@ export default function Home() {
             {plan && (
               <PlanCard
                 plan={plan}
+                usesRideService={usesRideService}
                 explanation={explanation}
               />
             )}

@@ -55,10 +55,14 @@ export default function PersonalizationPanel() {
         <div className="flex items-center space-x-2">
           <div className={`w-3 h-3 rounded-full ${hasData ? 'bg-green-500' : 'bg-gray-400'}`}></div>
           <span className="text-sm text-gray-600">
-            {hasData ? 'Active' : 'No data'}
+            {hasData ? 'Has data' : 'No data'}
           </span>
         </div>
       </div>
+
+      <p className="mb-6 text-sm text-gray-600">
+        This panel counts your choices in this browser. They don&apos;t change your plans yet; use Preferences for that.
+      </p>
 
       {!hasData ? (
         <div className="space-y-6">
@@ -70,7 +74,7 @@ export default function PersonalizationPanel() {
                   Prefer walking for short trips (&lt; 2km)
                 </h3>
                 <p className="text-sm text-blue-600">
-                  Automatically bias route planning toward walking for distances under 2 kilometers
+                  Saved in this browser. The planner doesn&apos;t use it yet
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
@@ -93,7 +97,7 @@ export default function PersonalizationPanel() {
             </div>
             <h3 className="text-lg font-semibold text-gray-800 mb-2">No Personalization Data</h3>
             <p className="text-gray-600 mb-4">
-              Start using the app to generate plans and we&apos;ll learn your preferences over time.
+              Choose &quot;Use This Plan&quot; or set a transportation mode to count your choices here.
             </p>
           </div>
         </div>
@@ -107,7 +111,7 @@ export default function PersonalizationPanel() {
                   Prefer walking for short trips (&lt; 2km)
                 </h3>
                 <p className="text-sm text-blue-600">
-                  Automatically bias route planning toward walking for distances under 2 kilometers
+                  Saved in this browser. The planner doesn&apos;t use it yet
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">

@@ -34,7 +34,7 @@ export default function ChatBox({ onParse, isLoading, error }: ChatBoxProps) {
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="I leave from 285 Yonge St at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 6."
+            placeholder="I leave from Yonge and Dundas at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 6."
             className="w-full h-40 p-4 border-2 border-gray-200 rounded-xl resize-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white/50 backdrop-blur-sm text-gray-700 placeholder-gray-500"
             disabled={isLoading}
           />

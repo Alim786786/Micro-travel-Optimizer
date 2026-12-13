@@ -34,20 +34,10 @@ export default function StopsEditor({ constraints, onChange }: StopsEditorProps)
     }
   }
 
-  const formatTimeForDisplay = (timeStr: string): string => {
-    if (!timeStr) return ''
-    
-    // If it's already in 12-hour format, return as is
-    if (timeStr.includes('AM') || timeStr.includes('PM')) {
-      return timeStr
-    }
-    
-    // Convert 24-hour format to 12-hour format
-    const [hours, minutes] = timeStr.split(':').map(Number)
-    const period = hours >= 12 ? 'PM' : 'AM'
-    const displayHours = hours === 0 ? 12 : hours > 12 ? hours - 12 : hours
-    
-    return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`
+  const updateWindow = (index: number, end: 0 | 1, time: string) => {
+    const [from, to] = constraints.stops[index].arrive_window ?? ['', '']
+    const newWindow: [string, string] = end === 0 ? [time, to] : [from, time]
+    updateStop(index, 'arrive_window', newWindow[0] || newWindow[1] ? newWindow : null)
   }
 
   const addStop = () => {
@@ -94,6 +84,20 @@ export default function StopsEditor({ constraints, onChange }: StopsEditorProps)
         </button>
       </div>
       
+      <div className="mb-6">
+        <label htmlFor="plan-date" className="block text-sm font-semibold text-gray-700 mb-2">
+          📅 Date
+        </label>
+        <input
+          id="plan-date"
+          type="date"
+          value={constraints.date ?? ''}
+          onChange={(e) => onChange({ ...constraints, date: e.target.value || null })}
+          className="w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white/50 backdrop-blur-sm"
+        />
+        <p className="text-xs text-gray-500 mt-2">Leave it empty to plan for today.</p>
+      </div>
+
       <div className="space-y-6">
         {constraints.stops.map((stop, index) => (
           <div key={index} className="bg-white/60 backdrop-blur-sm border-2 border-gray-200/50 rounded-xl p-6 hover:border-blue-300/50 transition-all duration-200">
@@ -153,8 +157,9 @@ export default function StopsEditor({ constraints, onChange }: StopsEditorProps)
                 </label>
                 <input
                   type="number"
-                  value={stop.service_min || 10}
-                  onChange={(e) => updateStop(index, 'service_min', parseInt(e.target.value) || 10)}
+                  min={0}
+                  value={stop.service_min ?? ''}
+                  onChange={(e) => updateStop(index, 'service_min', e.target.value === '' ? null : Number(e.target.value))}
                   className="w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white/50 backdrop-blur-sm"
                   placeholder="10"
                 />
@@ -179,43 +184,23 @@ export default function StopsEditor({ constraints, onChange }: StopsEditorProps)
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                   ⏰ Arrival Window (optional)
                 </label>
-                <div className="flex space-x-3">
-                  <div className="flex-1">
-                    <input
-                      type="text"
-                      value={stop.arrive_window?.[0] ? formatTimeForDisplay(stop.arrive_window[0]) : ''}
-                      onChange={(e) => {
-                        const currentWindow = stop.arrive_window || ['', '']
-                        const newWindow = [e.target.value, currentWindow[1] || '']
-                        updateStop(index, 'arrive_window', newWindow)
-                      }}
-                      className="w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white/50 backdrop-blur-sm"
-                      placeholder="e.g., 2:40 PM"
-                    />
-                  </div>
-                  <div className="flex items-center text-gray-500 font-medium">
-                    to
-                  </div>
-                  <div className="flex-1">
-                    <input
-                      type="text"
-                      value={stop.arrive_window?.[1] ? formatTimeForDisplay(stop.arrive_window[1]) : ''}
-                      onChange={(e) => {
-                        const currentWindow = stop.arrive_window || ['', '']
-                        const newWindow = [currentWindow[0] || '', e.target.value]
-                        updateStop(index, 'arrive_window', newWindow)
-                      }}
-                      className="w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white/50 backdrop-blur-sm"
-                      placeholder="e.g., 3:25 PM"
-                    />
-                  </div>
+                <div className="flex items-center space-x-3">
+                  <input
+                    type="time"
+                    aria-label="Arrive from"
+                    value={stop.arrive_window?.[0] ?? ''}
+                    onChange={(e) => updateWindow(index, 0, e.target.value)}
+                    className="flex-1 w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white/50 backdrop-blur-sm"
+                  />
+                  <span className="text-gray-500 font-medium">to</span>
+                  <input
+                    type="time"
+                    aria-label="Arrive by"
+                    value={stop.arrive_window?.[1] ?? ''}
+                    onChange={(e) => updateWindow(index, 1, e.target.value)}
+                    className="flex-1 w-full p-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white/50 backdrop-blur-sm"
+                  />
                 </div>
-                <p className="text-xs text-gray-500 mt-2 flex items-center">
-                  <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  Format: 2:40 PM, 3:25 PM, etc.
-                </p>
               </div>
             </div>
           </div>
