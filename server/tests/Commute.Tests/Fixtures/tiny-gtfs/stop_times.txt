@@ -1,0 +1,9 @@
+trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+T1,8:00:00,08:00:30,A,1,0,1
+T1,08:05:00,08:05:00,B,2,,
+T1,08:20:00,08:20:00,FAR,3,1,0
+T2,09:00:00,09:00:00,A,1,,
+T2,,,B,2,,
+T2,09:20:00,09:20:00,FAR,3,,
+NIGHT,23:50:00,23:50:00,C,5,,
+NIGHT,25:10:00,25:10:00,A,6,,

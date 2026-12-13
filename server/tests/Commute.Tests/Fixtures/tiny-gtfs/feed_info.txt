@@ -1,0 +1,2 @@
+feed_publisher_name,feed_publisher_url,feed_lang,feed_version
+Tiny Transit,https://example.com,en,tiny-1

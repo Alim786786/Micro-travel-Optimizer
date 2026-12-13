@@ -1,0 +1,8 @@
+stop_id,stop_code,stop_name,stop_lat,stop_lon,location_type,parent_station,wheelchair_boarding
+A,101,"First St, North Side",43.650000,-79.380000,,ST,1
+B,102,Second St,43.653000,-79.380000,0,,0
+C,103,Third St,43.654000,-79.380000,0,,
+FAR,104,Far Away,43.700000,-79.380000,0,,
+ST,ST,First Station,43.650000,-79.380000,1,,
+ENTRANCE,E,First Station Entrance,43.650100,-79.380000,2,ST,
+NODE,N,Corridor,,,3,ST,
