@@ -23,6 +23,7 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
     public DbSet<LiveSnapshot> LiveSnapshots => Set<LiveSnapshot>();
     public DbSet<LiveTripDelay> LiveTripDelays => Set<LiveTripDelay>();
     public DbSet<LiveVehicle> LiveVehicles => Set<LiveVehicle>();
+    public DbSet<LiveServiceAlerts> LiveServiceAlerts => Set<LiveServiceAlerts>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -89,6 +90,13 @@ public sealed partial class CommuteDbContext(DbContextOptions<CommuteDbContext> 
             vehicle.ToTable("vehicle_positions_latest", RealtimeSchema).HasKey(v => v.VehicleId);
             vehicle.Property(v => v.Position).HasColumnType("geometry(Point,4326)");
             vehicle.HasIndex(v => v.Position).HasMethod("gist");
+        });
+
+        modelBuilder.Entity<LiveServiceAlerts>(alerts =>
+        {
+            alerts.ToTable("service_alerts", RealtimeSchema).HasKey(a => a.Id);
+            alerts.Property(a => a.Id).ValueGeneratedNever();
+            alerts.Property(a => a.Alerts).HasColumnType("jsonb");
         });
 
         // snake_case columns, so hand-written SQL doesn't need quoting

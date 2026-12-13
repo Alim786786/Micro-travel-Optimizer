@@ -19,6 +19,8 @@ internal static class LiveWorker
             [$"ConnectionStrings:{DatabaseExtensions.ConnectionName}"] = database,
             ["Transit:FeedCheckInterval"] = "00:00:00.1",
             ["Realtime:PollInterval"] = "00:00:00.1",
+            ["Realtime:AlertsPollInterval"] = "00:00:00.1",
+            ["Realtime:AlertsUrl"] = "https://alerts.test/",
             ["Realtime:Feeds:Surface"] = "https://surface.test/trips",
             ["Realtime:Feeds:Subway"] = "https://subway.test/trips",
             ["Realtime:VehiclesUrl"] = "https://vehicles.test/",

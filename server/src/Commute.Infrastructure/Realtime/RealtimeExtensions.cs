@@ -22,12 +22,13 @@ public static class RealtimeExtensions
         builder.Services.AddSingleton<RealtimeMetrics>();
         builder.Services.AddSingleton<VehicleStore>();
         builder.Services.AddSingleton<ILiveFeedReader, VehicleFeedReader>();
+        builder.Services.AddSingleton<ILiveFeedReader, AlertFeedReader>();
         foreach (var feed in Enum.GetValues<LiveFeed>())
         {
             builder.Services.AddSingleton<ILiveFeedReader>(services => ActivatorUtilities.CreateInstance<TripFeedReader>(services, feed));
         }
 
-        foreach (var feed in (string[])[.. Enum.GetNames<LiveFeed>(), VehicleFeedReader.FeedName])
+        foreach (var feed in (string[])[.. Enum.GetNames<LiveFeed>(), VehicleFeedReader.FeedName, AlertFeedReader.FeedName])
         {
             // One client each, because a client's circuit breaker stops all of its requests
             builder.Services.AddHttpClient(LiveFeedPoller.GetClientName(feed), client =>
@@ -58,6 +59,7 @@ public static class RealtimeExtensions
     {
         builder.Services.AddOptions<RealtimeOptions>().BindConfiguration(RealtimeOptions.SectionName);
         builder.Services.AddSingleton<LiveSnapshotStore>();
+        builder.Services.AddSingleton<AlertStore>();
     }
 
     /// <summary>

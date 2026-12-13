@@ -458,6 +458,26 @@ namespace Commute.Infrastructure.Persistence.Migrations
                     b.ToTable("trips", "gtfs");
                 });
 
+            modelBuilder.Entity("Commute.Infrastructure.Persistence.LiveServiceAlerts", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Alerts")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("alerts");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("timestamp");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("service_alerts", "realtime");
+                });
+
             modelBuilder.Entity("Commute.Infrastructure.Persistence.LiveSnapshot", b =>
                 {
                     b.Property<string>("Feed")

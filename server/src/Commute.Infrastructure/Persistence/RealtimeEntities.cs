@@ -48,3 +48,15 @@ public sealed class LiveVehicle
     public string? RouteId { get; set; }
     public DateTimeOffset Timestamp { get; set; }
 }
+
+/// <summary>The current service alerts of the TTC. There is only one row.</summary>
+public sealed class LiveServiceAlerts
+{
+    public int Id { get; set; }
+
+    /// <summary>When the TTC made the list.</summary>
+    public DateTimeOffset Timestamp { get; set; }
+
+    /// <summary>A JSON array of <see cref="Core.Transit.Live.ServiceAlert"/>.</summary>
+    public required string Alerts { get; set; }
+}
