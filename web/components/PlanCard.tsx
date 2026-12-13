@@ -223,6 +223,22 @@ function StepRow({ step }: { step: Step }) {
           <div className="text-xs text-gray-500">
             {step.from.name} → {step.to.name}, arrives {step.arrive_time}
           </div>
+          {step.alerts?.map((alert, index) => (
+            <div
+              key={index}
+              className={`mt-1 px-2 py-1 rounded text-xs ${alert.effect === 'no_service' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800'}`}
+            >
+              <strong>{alert.effect === 'no_service' ? 'May not run' : 'TTC alert'}</strong> · {alert.text}
+              {alert.url && (
+                <>
+                  {' '}
+                  <a href={alert.url} target="_blank" rel="noopener noreferrer" className="underline whitespace-nowrap">
+                    Details
+                  </a>
+                </>
+              )}
+            </div>
+          ))}
         </>
       )}
     </li>
