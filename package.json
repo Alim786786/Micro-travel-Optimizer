@@ -7,9 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "vitest",
-    "install-deps": "node install.js",
-    "setup": "node setup-env.js"
+    "test": "vitest"
   },
   "dependencies": {
     "dotenv": "^17.2.2",

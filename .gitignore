@@ -1,15 +1,21 @@
-# Ignore environment files (API keys, secrets)
+# Environment files (API keys, secrets)
 .env
 .env.local
 .env.*
 !.env.example
 
-# Ignore Python cache files/folders
-__pycache__/
-*.pyc
-.venv/
-venv/
-
+# Node / Next.js
 node_modules/
 .next/
 dist/
+*.tsbuildinfo
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+
+# IDEs
+.vs/
+.idea/
