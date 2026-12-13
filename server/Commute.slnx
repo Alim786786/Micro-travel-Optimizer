@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Commute.Benchmarks/Commute.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Commute.Api/Commute.Api.csproj" />
     <Project Path="src/Commute.AppHost/Commute.AppHost.csproj" />

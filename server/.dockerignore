@@ -4,3 +4,4 @@
 **/*.user
 .vs/
 tests/
+benchmarks/
