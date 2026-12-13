@@ -1,7 +1,7 @@
 'use client'
 
 import { Leg, Plan, PlanWithAlternatives, Step } from '../lib/schema'
-import { formatCost, formatDate, formatDuration, getUberLink } from '../lib/planFormat'
+import { formatCost, formatDate, formatDuration, formatTiming, getUberLink } from '../lib/planFormat'
 import { appendTelemetry } from '../lib/personalization/store'
 import { getPrimaryMode, getTotalDistanceMeters } from '../lib/personalization/utils'
 
@@ -197,6 +197,7 @@ function LegCard({ leg, uberLink }: { leg: Leg; uberLink: string | null }) {
 }
 
 function StepRow({ step }: { step: Step }) {
+  const timing = formatTiming(step)
   return (
     <li className="text-sm text-gray-700">
       <span className="text-gray-500 tabular-nums mr-2">{step.depart_time}</span>
@@ -211,6 +212,14 @@ function StepRow({ step }: { step: Step }) {
             {step.route?.short_name ?? step.route?.long_name ?? 'TTC'}
           </span>
           {step.headsign && <span className="font-medium">{step.headsign}</span>}
+          {timing && (
+            <span
+              className={`inline-block ml-2 px-2 rounded-full text-xs leading-5 font-medium ${timing.isLive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}
+            >
+              {timing.isLive && <strong>Live · </strong>}
+              {timing.text}
+            </span>
+          )}
           <div className="text-xs text-gray-500">
             {step.from.name} → {step.to.name}, arrives {step.arrive_time}
           </div>
