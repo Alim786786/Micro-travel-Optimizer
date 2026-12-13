@@ -3,11 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Commute.Api.Endpoints;
 using Commute.Core.Transit;
-using Commute.Infrastructure.Gtfs;
 using Commute.Infrastructure.Transit;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-using Npgsql;
 
 namespace Commute.Tests.Transit;
 
@@ -163,23 +160,8 @@ public sealed class TransitRouteTests(PostgisFixture postgis) : IClassFixture<Po
         return Assert.Single(router.FindJourneys(new GeoPoint(43.65, -79.38), new GeoPoint(43.7, -79.38), time)).ArriveAt.Minute;
     }
 
-    /// <summary>Imports like the worker does, without telling the API, and waits until the API has noticed.</summary>
-    private async Task ImportAndWaitAsync(params (string FileName, string? Content)[] changes)
-    {
-        var before = Timetables.Router;
-        using var feed = TinyFeed.Create(changes);
-        using var file = await feed.OpenAsync(CancellationToken);
-        var importer = new GtfsImporter(
-            _factory.Services.GetRequiredService<NpgsqlDataSource>(), TimeProvider.System, NullLogger<GtfsImporter>.Instance);
-        await importer.ImportAsync(file, force: false, CancellationToken);
-
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        while (Timetables.Router == before)
-        {
-            await Task.Delay(50, timeout.Token);
-        }
-    }
+    private Task ImportAndWaitAsync(params (string FileName, string? Content)[] changes) =>
+        _factory.ImportAndWaitAsync(CancellationToken, changes);
 
     /// <summary>"path: value" lines in a fixed order, with numbers rounded, so that a failure shows the difference.</summary>
     private static List<string> Flatten(JsonElement element, string path = "") => element.ValueKind switch

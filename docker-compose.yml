@@ -30,6 +30,8 @@ services:
     environment:
       <<: *database
       Database__MigrateOnStartup: "true"
+      # Optional. Without it, walking and driving times are estimated from the distance
+      ORS_API_KEY: ${ORS_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

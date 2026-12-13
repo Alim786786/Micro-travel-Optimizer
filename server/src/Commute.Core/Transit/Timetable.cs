@@ -7,7 +7,7 @@ public sealed record TransitStop(string Id, string? Name, double Lat, double Lon
 public sealed record TransitRoute(string Id, string? ShortName, string? LongName, int Type, string? Color, string? TextColor);
 
 /// <param name="Route">Trips with the same stops can belong to different routes, so it is kept per trip.</param>
-internal readonly record struct TransitTrip(string Id, TransitRoute Route, string? Headsign);
+internal readonly record struct TransitTrip(string Id, TransitRoute Route, string? Headsign, string? ShapeId);
 
 /// <summary>
 /// Trips that serve the same stops in the same order under the same service, and never overtake each other (the
@@ -103,6 +103,20 @@ public sealed class Timetable
             : TimeZone.GetUtcOffset(local);
         time = new DateTimeOffset(local, offset);
         return true;
+    }
+
+    /// <summary>Where the trip of a ride stops, from its first stop to its last.</summary>
+    public GeoPoint[] GetStops(RidePath path)
+    {
+        var pattern = Patterns[path.Pattern];
+        var stops = PatternStops.AsSpan(pattern.FirstStop, pattern.StopCount);
+        var points = new GeoPoint[stops.Length];
+        for (var i = 0; i < stops.Length; i++)
+        {
+            points[i] = new GeoPoint(Stops[stops[i]].Lat, Stops[stops[i]].Lon);
+        }
+
+        return points;
     }
 
     internal DateOnly ToLocalDate(DateTimeOffset time) =>

@@ -1,8 +1,12 @@
 using Commute.Infrastructure;
+using Commute.Infrastructure.Gtfs;
+using Commute.Infrastructure.Transit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 
 namespace Commute.Tests;
 
@@ -29,5 +33,25 @@ internal sealed class CommuteApiFactory(string? connectionString = null, FakeInt
         builder.UseSetting("ORS_API_KEY", "");
         builder.ConfigureTestServices(services =>
             services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => handler)));
+    }
+
+    /// <summary>Imports the tiny feed like the worker does, without telling the API, and waits until it has noticed.</summary>
+    /// <param name="changes"><inheritdoc cref="TinyFeed.Create" path="/param[@name='changes']"/></param>
+    public async Task ImportAndWaitAsync(CancellationToken cancellationToken, params (string FileName, string? Content)[] changes)
+    {
+        var timetables = Services.GetRequiredService<TimetableProvider>();
+        var before = timetables.Router;
+        using var feed = TinyFeed.Create(changes);
+        using var file = await feed.OpenAsync(cancellationToken);
+        var importer = new GtfsImporter(
+            Services.GetRequiredService<NpgsqlDataSource>(), TimeProvider.System, NullLogger<GtfsImporter>.Instance);
+        await importer.ImportAsync(file, force: false, cancellationToken);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        while (timetables.Router == before)
+        {
+            await Task.Delay(50, timeout.Token);
+        }
     }
 }

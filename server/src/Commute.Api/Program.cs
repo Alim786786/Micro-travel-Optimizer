@@ -21,6 +21,7 @@ app.MapDefaultEndpoints();
 app.MapGroup("/api")
     .MapVersionEndpoints()
     .MapTransitEndpoints()
-    .MapTransitRouteEndpoints();
+    .MapTransitRouteEndpoints()
+    .MapPlanEndpoints();
 
 app.Run();

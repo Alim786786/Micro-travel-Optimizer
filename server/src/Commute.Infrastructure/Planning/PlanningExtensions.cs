@@ -2,6 +2,7 @@ using Commute.Core.Geocoding;
 using Commute.Core.Planning;
 using Commute.Infrastructure.Geocoding;
 using Commute.Infrastructure.Streets;
+using Commute.Infrastructure.Transit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,7 +16,7 @@ public static class PlanningExtensions
     private const string UserAgentProduct = "MicroCommuteOptimizer/0.1";
 
     /// <summary>
-    /// Registers what the planner needs from outside: geocoding and street routing. Needs
+    /// Registers <see cref="TripPlanner"/> with the geocoding and street routing it needs. Needs
     /// <see cref="DatabaseExtensions.AddCommuteDatabase"/>.
     /// </summary>
     public static TBuilder AddPlanning<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
@@ -55,6 +56,9 @@ public static class PlanningExtensions
             .RedactLoggedHeaders(["Authorization"]);
         services.AddSingleton(provider => new StraightLineStreetRouter(provider.GetRequiredService<PlannerOptions>().Driving));
         services.AddSingleton<IStreetRouter, OpenRouteServiceRouter>();
+
+        services.AddSingleton<IShapeSource, ShapeSource>();
+        services.AddSingleton<TripPlanner>();
         return builder;
     }
 }

@@ -19,8 +19,8 @@ internal sealed class JourneyBuilder(Timetable timetable, GeoPoint from, GeoPoin
         }
     }
 
-    public void AddRide(TransitTrip trip, int boardStop, int boardAt, int alightStop, int alightAt) => _legs.Add(new RideLeg(
-        PlaceOf(boardStop), PlaceOf(alightStop), ToLocal(boardAt), ToLocal(alightAt), trip.Route, trip.Headsign, trip.Id));
+    public void AddRide(TransitTrip trip, RidePath path, int boardStop, int boardAt, int alightStop, int alightAt) => _legs.Add(new RideLeg(
+        PlaceOf(boardStop), PlaceOf(alightStop), ToLocal(boardAt), ToLocal(alightAt), trip.Route, trip.Headsign, trip.Id, path));
 
     public void AddTransferWalk(int fromStop, int departAt, int toStop, int arriveAt) =>
         _legs.Add(Walk(PlaceOf(fromStop), PlaceOf(toStop), departAt, arriveAt));

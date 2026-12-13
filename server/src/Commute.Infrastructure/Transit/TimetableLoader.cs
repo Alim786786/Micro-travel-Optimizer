@@ -1,6 +1,7 @@
 using System.Data;
 using System.Diagnostics;
 using Commute.Core.Geocoding;
+using Commute.Core.Planning;
 using Commute.Core.Transit;
 using Commute.Infrastructure.Gtfs;
 using Microsoft.Extensions.Logging;
@@ -8,9 +9,6 @@ using Npgsql;
 using NpgsqlTypes;
 
 namespace Commute.Infrastructure.Transit;
-
-/// <summary>Everything kept in memory for one feed, so that it is swapped for the next one as a whole.</summary>
-public sealed record LoadedTimetable(int FeedId, RaptorRouter Router, TransitPlaces Places);
 
 /// <summary>Reads the active GTFS feed from the database into memory.</summary>
 public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<TimetableLoader> logger)
@@ -137,9 +135,9 @@ public sealed class TimetableLoader(NpgsqlDataSource dataSource, ILogger<Timetab
         NpgsqlConnection connection, int feedId, TimetableBuilder builder, CancellationToken cancellationToken) =>
         ReadAsync(
             connection,
-            "SELECT trip_id, route_id, service_id, headsign FROM gtfs.trips WHERE feed_id = @feed",
+            "SELECT trip_id, route_id, service_id, headsign, shape_id FROM gtfs.trips WHERE feed_id = @feed",
             feedId,
-            row => builder.AddTrip(row.GetString(0), row.GetString(1), row.GetString(2), GetText(row, 3)),
+            row => builder.AddTrip(row.GetString(0), row.GetString(1), row.GetString(2), GetText(row, 3), GetText(row, 4)),
             cancellationToken);
 
     /// <summary>Millions of rows, so these are read with COPY, which is faster than a query.</summary>

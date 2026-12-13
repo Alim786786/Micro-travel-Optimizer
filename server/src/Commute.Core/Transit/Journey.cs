@@ -13,6 +13,7 @@ public abstract record Leg(Place From, Place To, DateTimeOffset DepartAt, DateTi
 public sealed record WalkLeg(Place From, Place To, DateTimeOffset DepartAt, DateTimeOffset ArriveAt, double DistanceMeters)
     : Leg(From, To, DepartAt, ArriveAt);
 
+/// <param name="Path">For looking up where the ride goes.</param>
 public sealed record RideLeg(
     Place From,
     Place To,
@@ -20,7 +21,13 @@ public sealed record RideLeg(
     DateTimeOffset ArriveAt,
     TransitRoute Route,
     string? Headsign,
-    string TripId) : Leg(From, To, DepartAt, ArriveAt);
+    string TripId,
+    RidePath Path) : Leg(From, To, DepartAt, ArriveAt);
+
+/// <param name="ShapeId">The line the trip follows on the map, if the feed has one.</param>
+/// <param name="Pattern">Which of the timetable's patterns the trip belongs to.</param>
+/// <param name="BoardPosition">Counts the stops of the pattern. A trip can pass the same stop twice.</param>
+public sealed record RidePath(string? ShapeId, int Pattern, int BoardPosition, int AlightPosition);
 
 /// <summary>Either a stop, or the start or end of the journey, which has no ID or name.</summary>
 public sealed record Place(string? StopId, string? Name, double Lat, double Lon);

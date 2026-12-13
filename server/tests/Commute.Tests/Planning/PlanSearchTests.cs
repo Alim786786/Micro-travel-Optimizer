@@ -144,7 +144,7 @@ public sealed class PlanSearchTests
         Leg[] legs = [.. rides.Chunk(2).Select(ride =>
         {
             var time = TestDay.Clock.ToTime(TestDay.At(ride[1]));
-            return new RideLeg(place, place, time, time.AddMinutes(1), new TransitRoute(ride[0], null, null, 3, null, null), null, ride[0]);
+            return new RideLeg(place, place, time, time.AddMinutes(1), new TransitRoute(ride[0], null, null, 3, null, null), null, ride[0], new RidePath(null, 0, 0, 1));
         })];
         return new TravelOption(
             TravelMode.Transit, legs[0].DepartAt, legs[^1].ArriveAt, 0, false, new Journey(legs[0].DepartAt, legs[^1].ArriveAt, legs.Length - 1, legs));

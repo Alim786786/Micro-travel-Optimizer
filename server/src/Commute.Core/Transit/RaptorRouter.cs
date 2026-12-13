@@ -267,8 +267,9 @@ public sealed class RaptorRouter(Timetable timetable, RaptorOptions? options = n
             var stopTime = timetable.TripFirstStopTime[ride.Trip];
             var boardStop = timetable.PatternStops[timetable.Patterns[run.Pattern].FirstStop + ride.BoardPosition];
             var boardAt = times.Departure(stopTime + ride.BoardPosition, run.Day);
-            builder.AddRide(
-                timetable.Trips[ride.Trip], boardStop, boardAt, stop, times.Arrival(stopTime + ride.AlightPosition, run.Day));
+            var trip = timetable.Trips[ride.Trip];
+            var path = new RidePath(trip.ShapeId, run.Pattern, ride.BoardPosition, ride.AlightPosition);
+            builder.AddRide(trip, path, boardStop, boardAt, stop, times.Arrival(stopTime + ride.AlightPosition, run.Day));
 
             // Back to the round that set the ready time: later ones copied it
             round--;

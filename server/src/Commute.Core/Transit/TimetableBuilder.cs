@@ -17,6 +17,9 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
     private readonly Dictionary<string, (TransitTrip Trip, int Service)> _trips = [];
     private readonly List<(int From, int To, int Seconds)> _footpaths = [];
 
+    // Many trips share a shape, and this way also its ID
+    private readonly Dictionary<string, string> _shapeIds = [];
+
     // Trips with the same service, stops and stop uses
     private readonly Dictionary<PatternKey, List<TripTimes>> _groups = [];
 
@@ -58,8 +61,15 @@ public sealed class TimetableBuilder(TimeZoneInfo timeZone, DateOnly startDate, 
     /// <summary>A row of calendar_dates.txt, which wins over calendar.txt. A service can exist only here.</summary>
     public void AddServiceException(string id, DateOnly date, bool added) => _serviceExceptions.Add((id, date, added));
 
-    public void AddTrip(string id, string routeId, string serviceId, string? headsign) =>
-        _trips.Add(id, (new TransitTrip(id, _routes[routeId], headsign), ServiceIndex(serviceId)));
+    public void AddTrip(string id, string routeId, string serviceId, string? headsign, string? shapeId = null)
+    {
+        if (shapeId is not null && !_shapeIds.TryAdd(shapeId, shapeId))
+        {
+            shapeId = _shapeIds[shapeId];
+        }
+
+        _trips.Add(id, (new TransitTrip(id, _routes[routeId], headsign, shapeId), ServiceIndex(serviceId)));
+    }
 
     /// <summary>
     /// Adds the next stop of a trip. All stops of a trip must be added together and in order. Stops that were
