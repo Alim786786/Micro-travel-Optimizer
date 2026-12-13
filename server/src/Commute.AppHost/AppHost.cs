@@ -1,20 +1,15 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-// The image must be set before WithDataVolume, which picks the data directory from the tag.
-var postgres = builder.AddPostgres("postgres")
-    .WithImage("postgis/postgis", "17-3.5")
-    .WithDataVolume("commute-aspire-pgdata");
-
-var database = postgres.AddDatabase("commutedb");
+// The docker compose database, so that a GTFS import works for both ways of running the stack. It keeps running
+// after the AppHost stops. The API and the worker connect to it by default (appsettings.Development.json).
+var database = builder.AddExecutable("database", "docker", "../../..", "compose", "up", "--detach", "--wait", "db");
 
 var api = builder.AddDotnetProject("api", "../Commute.Api/Commute.Api.csproj")
-    .WithReference(database)
-    .WaitFor(database)
+    .WaitForCompletion(database)
     .WithHttpHealthCheck("/health");
 
 builder.AddDotnetProject("worker", "../Commute.Worker/Commute.Worker.csproj")
-    .WithReference(database)
-    .WaitFor(database);
+    .WaitForCompletion(database);
 
 builder.AddJavaScriptApp("web", "../../../web", "dev")
     .WithNpm(install: true)

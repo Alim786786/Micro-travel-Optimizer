@@ -12,4 +12,5 @@ ENV PROJECT=$PROJECT
 WORKDIR /app
 COPY --from=build /app .
 USER $APP_UID
-ENTRYPOINT ["sh", "-c", "exec dotnet \"$PROJECT.dll\""]
+# Arguments are passed on, e.g. docker compose run --rm worker import-gtfs
+ENTRYPOINT ["sh", "-c", "exec dotnet \"$PROJECT.dll\" \"$@\"", "--"]
