@@ -2,4 +2,8 @@
 
   <!-- Domain types and algorithms. No infrastructure dependencies: no EF Core, HTTP or ASP.NET references here. -->
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Commute.Tests" />
+  </ItemGroup>
+
 </Project>
