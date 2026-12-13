@@ -2,9 +2,8 @@
 
 > **Multi-stop route planning for Toronto from a plain-text description of your day**
 
-A sophisticated full-stack web application that combines **natural language processing**, **route optimization algorithms**, and **machine learning personalization** to transform complex daily schedules into optimized multi-stop routes. Built with modern web technologies and advanced AI integration, this production-ready application demonstrates expertise in **TypeScript**, **Next.js 14**, **algorithm design**, and **ML-driven user experience optimization**.
+Describe a day with several stops, and get an order for them and a way to travel between them: TTC, walking, your own car or a ride service. The planner uses the TTC's published timetable. The website is **Next.js 14** and **TypeScript**; the planner and the transit router are **C# on .NET 10** with **PostGIS**.
 
-![Micro-Commute Optimizer](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)
 ![Next.js](https://img.shields.io/badge/Next.js-14.0.0-black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.2.0-blue)
 
@@ -18,32 +17,27 @@ A sophisticated full-stack web application that combines **natural language proc
 
 ### 🗺️ **Sophisticated Route Optimization Engine**
 - **Multi-Modal Transportation**: Seamlessly integrates driving, transit, and walking modes
-- **Greedy Algorithm Implementation**: Fast initial route construction with O(n²) complexity
-- **2-Opt Improvement Algorithm**: Advanced local search optimization for superior solutions
-- **Place Lookup**: Matches a built-in list of Toronto places; unknown places are put downtown
-- **Travel Time Matrix**: Efficient distance calculations with caching for performance
+- **Real TTC Journeys**: Uses the published timetable, with scheduled times and no live delays yet
+- **Greedy + 2-Opt**: Builds an order of stops, then improves it by reversing parts and timing the rest of the day again
+- **Place Lookup**: Matches TTC stations and intersections first, then searches OpenStreetMap; a place it can't find is left out with a note
 
 ### 🎯 **Intelligent Planning & Decision Making**
 - **Multi-Criteria Optimization**: Balances time, cost, and user preferences simultaneously
-- **Alternative Route Generation**: Produces faster (driving-focused) and cheaper (transit-focused) options
-- **Feasibility Analysis**: Automatic detection and resolution of scheduling conflicts
-- **Interactive Map Visualization**: Real-time route rendering with Leaflet.js
-- **Preference Scoring System**: Weighted algorithm for transportation mode selection
+- **Alternatives**: Shows a faster or a cheaper plan when there is one
+- **Feasibility Notes**: Says when the plan misses a deadline or an arrival window
+- **Map**: Draws TTC rides along their real routes, and walking and driving as straight dashed lines
+- **Preferences**: Order of modes, fewer transfers, lower cost, and your own car or a ride service
 
-### 🤖 **Machine Learning Personalization System**
-- **Telemetry-Based Learning**: Automatically learns user preferences from interaction patterns
-- **Laplace Smoothing**: Prevents overfitting with small datasets using statistical techniques
-- **Distance-Based Bucketing**: Separates preferences by trip distance (<1km, 1-2km, 2-5km, 5km+)
-- **Real-time Weight Calculation**: Applies learned preferences to route scoring algorithm
-- **Privacy-First Architecture**: All personalization data stored locally in browser localStorage
-- **Mode Bias Learning**: Personalizes transportation mode selection based on historical choices
+### 🤖 **Personalization (doesn't change plans yet)**
+- **Choice Statistics**: Counts which modes you choose, by distance, in your browser's localStorage
+- **Not used for planning**: The planner only uses the settings under Preferences
 
 ### 🎨 **Modern Full-Stack Architecture**
 - **Next.js 14 App Router**: Latest React framework with server-side rendering
 - **TypeScript Throughout**: 100% type-safe codebase with strict typing
 - **Responsive Design**: Mobile-first approach with Tailwind CSS
 - **Real-time UI Updates**: Optimistic updates with loading states and error handling
-- **Interactive Components**: Drag-and-drop stop editing with real-time validation
+- **Stops Editor**: Change the date, places, times, modes and priorities before you plan
 - **Component-Based Architecture**: Modular, reusable React components
 
 ## 🛠️ Tech Stack & Technical Highlights
@@ -56,40 +50,32 @@ A sophisticated full-stack web application that combines **natural language proc
 - **Zod 3.22** - Runtime type validation and schema enforcement
 
 ### **Backend & API Integration**
-- **Next.js API Routes** - Serverless functions with edge runtime optimization
-- **.NET 10 backend (in progress)** - ASP.NET Core API, worker and PostGIS database with the TTC timetable, run with .NET Aspire or Docker Compose; not used by the website yet
-- **Transit router (backend only)** - A RAPTOR router that finds TTC journeys from the published timetable, without live delays; a typical search takes [about 3.5 ms](docs/performance.md)
+- **Next.js API Routes** - Text parsing and plan summaries; `/api/plan` is passed on to the .NET backend
+- **.NET 10 backend** - ASP.NET Core API with the trip planner, a worker and a PostGIS database with the TTC timetable, run with .NET Aspire or Docker Compose
+- **Transit router** - A RAPTOR router that finds TTC journeys from the published timetable, without live delays; a typical search takes [about 3.5 ms](docs/performance.md)
 - **OpenStreetMap** - Map tiles, shown with Leaflet
-- **OpenRouteService** - Routing client (`lib/routing/ors.ts`); the planner does not use it yet
-- **Multi-Provider Fallback** - Robust error handling with service redundancy
+- **OpenRouteService** - Optional walking and driving times with a free API key; estimates from the distance without one
 
 ### **Advanced Algorithms & Optimization**
-- **Greedy Algorithm** - O(n²) initial route construction with nearest-neighbor heuristic
-- **2-Opt Improvement** - Local search optimization for superior route solutions
-- **Multi-Criteria Decision Making** - Weighted preference scoring system
-- **Travel Time Matrix** - Efficient distance calculations with intelligent caching
-- **Laplace Smoothing** - Statistical technique for ML preference inference
-- **Distance-Based Bucketing** - Sophisticated preference learning by trip distance
+- **RAPTOR** - Transit journeys from the timetable, at the exact minute you leave
+- **Greedy + 2-Opt** - In tests on random days, 2% from the best possible order on average
+- **Multi-Criteria Scoring** - Travel time, waiting, lateness, transfers, cost and your order of modes
 
-### **Machine Learning & Personalization**
+### **Personalization**
 - **Telemetry Collection System** - Privacy-first user behavior tracking
-- **Preference Learning Model** - Real-time adaptation based on user choices
-- **Mode Weight Calculation** - Dynamic transportation mode bias adjustment
 - **Local Storage Management** - Client-side data persistence with error handling
-- **Statistical Analysis** - Comprehensive preference pattern recognition
 
 ### **Development & Quality Assurance**
-- **Vitest** - Modern unit testing framework with 95%+ code coverage
+- **Vitest** - Modern unit testing framework
 - **ESLint** - Comprehensive code linting and style enforcement
 - **TypeScript Strict Mode** - Zero-compromise type safety
 - **PostCSS & Autoprefixer** - Modern CSS processing and vendor prefixing
-- **Comprehensive Test Suite** - 6 test files covering all major components
 
 ## 🚀 Running locally
 
 No API keys are needed. The website lives in `web/` and the .NET backend in `server/`.
 
-The backend imports the TTC timetable, finds journeys between two points, and plans days with several stops. The website doesn't call it yet: it still uses its own simpler planner, so option C is enough to try the website.
+The website sends your day to the backend, which plans it with the TTC timetable. [Import the timetable](#importing-the-ttc-timetable) once; until then, transit times are estimated from the distance and the plan says so.
 
 ### Option A: everything, with .NET Aspire
 
@@ -121,15 +107,17 @@ On the first start, the API logs one failed query on `__EFMigrationsHistory`. Th
 
 Both options use port 3000, so run one at a time.
 
-### Option C: just the website
+### Option C: the website on its own
 
-Needs only Node.js 24.
+For working on the website. Needs Node.js 24.
 
 ```bash
 cd web
 npm install
 npm run dev
 ```
+
+This can read your text, but **it can't plan a trip without the backend**. Start that with `docker compose up -d api`. If yours runs somewhere else, set `BACKEND_URL` in `web/.env.local`.
 
 ### Importing the TTC timetable
 
@@ -163,7 +151,7 @@ For `/api/transit/route`:
 
 ### Planning several stops
 
-`POST /api/plan` finds the order and the way to travel for up to 15 stops. With Docker, from Git Bash or any other Unix shell:
+This is what the website uses. `POST /api/plan` finds the order and the way to travel for up to 15 stops. With Docker, from Git Bash or any other Unix shell:
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/plan -H "Content-Type: application/json" -d '{
@@ -187,6 +175,7 @@ curl -X POST http://127.0.0.1:8080/api/plan -H "Content-Type: application/json" 
 - **`preferences.driveWith`** is `own_car` (the default: your car comes along for the whole day or stays at home) or `ride_service` (any leg can be an Uber, Lyft or taxi).
 - **Prices are estimates:** the adult TTC fare with its two-hour transfer, 34¢ per km and $4 an hour for parking, or our own guess of a ride's price. You can change them in the `Planner` section of the configuration.
 - **Alternatives** are only there if something really is faster or cheaper.
+- **"Open in Uber"** appears on the website for trips with a ride service. Uber gets the coordinates of that pickup and drop-off only if you click it.
 
 **Where your addresses go:** names that aren't a TTC station or an intersection with a TTC stop are sent to [Nominatim](https://nominatim.openstreetmap.org), OpenStreetMap's public search, and the answers are kept in your database. Its [usage policy](https://operations.osmfoundation.org/policies/nominatim/) allows one request per second and requires a contact in the `User-Agent`. If you run your own copy, set `Nominatim__Contact` to a page of yours. An empty `Nominatim__BaseUrl` turns it off. Place data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
@@ -205,36 +194,37 @@ dotnet test
 
 ## 🎬 Demo
 
-These demos work with no API keys. Start the app (see [Running locally](#-running-locally)), open [http://localhost:3000](http://localhost:3000), paste the text into the chat box, parse it, then click **Plan My Day**.
+These demos work with no API keys. Start the app with option A or B and import the timetable (see [Running locally](#-running-locally)), then open [http://localhost:3000](http://localhost:3000).
 
-### Demo 1: The optimizer reorders your day
+The results below are for **Wednesday, December 16, 2026**, from the timetable imported on December 12, which ends on December 21. On another date or timetable, the times will differ.
 
-```
-I leave from 285 Yonge St at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 6.
-```
+### Demo 1: A day on the TTC
 
-Expected plan:
+1. Paste this and click **Parse My Day**:
 
-| Leg | Mode | Depart | Arrive |
-|-----|------|--------|--------|
-| 285 Yonge St → No Frills | Drive | 14:40 | 14:43 |
-| No Frills → Jarvis Collegiate | Drive | 15:03 | 15:06 |
-| Jarvis Collegiate → Home near Donlands | Drive | 15:35 | 15:44 |
+   ```
+   I leave from Yonge and Dundas at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 6.
+   ```
+
+2. Set the date to December 16, 2026, and click **Plan My Day**.
+
+| Leg | How | Depart | Arrive | Cost |
+|-----|-----|--------|--------|------|
+| Yonge and Dundas → Jarvis Collegiate | Line 1, TMU to Wellesley | 14:40 | 14:55 | $3.30 |
+| Jarvis Collegiate → No Frills | Line 2, Sherbourne to Broadview | 15:37 | 15:55 | Free |
+| No Frills → Home near Donlands | Line 2, Broadview to Donlands | 16:16 | 16:25 | Free |
+
+That is 42 minutes of travel for $3.30. The alternatives are 26 minutes by car for $6.33, and 76 minutes on foot for free.
 
 What to point out:
-- **Time parsing:** The stops editor shows the pickup window as 15:15–15:25 and the deadline as 18:00, even though the text never says "pm" for those times.
-- **Reordering:** The text says "pick up my sister, *then* No Frills", but the plan visits No Frills first. Arriving at the school early would mean waiting, so the optimizer uses that slack for groceries and still makes the pickup window.
-- **Fixed final stop:** Home is always the last stop, and the plan finishes well before the 18:00 deadline.
+- **Time parsing:** The stops editor shows the pickup window as 3:15 to 3:25 PM, even though the text never says "pm" for those times.
+- **One fare:** The second and third trips are free, because they start within two hours of paying.
+- **Order:** By car, No Frills comes first: there is time for it before the pickup. By TTC there isn't.
+- **Preferences:** Set Driving to "Uber, Lyft or taxi" and untick Transit and Walk. Each trip then has a price estimate and an "Open in Uber" button.
 
 ### Demo 2: It catches an impossible schedule
 
-The same text with the deadline changed to "by 3":
-
-```
-I leave from 285 Yonge St at 2:40 pm, pick up my sister at Jarvis Collegiate around 3:15 (not later than 3:25), then No Frills for 20 minutes, prefer subway, and be home near Donlands by 3.
-```
-
-"By 3" is read as 15:00, and the plan shows the warning *"Cannot meet end time of 15:00"*. The planner checks whether a schedule works, not just which order to visit stops in.
+Change the end of the text to "by 3", parse it and plan it again. "By 3" is read as 15:00, and the plan warns *"Cannot meet end time of 15:00 - current plan ends at 15:47"*. It also switches to driving, to be less late.
 
 ### Demo 3: The test suite
 
@@ -243,15 +233,14 @@ cd web
 npx vitest run lib/__tests__
 ```
 
-22 tests cover time parsing, the straight-line travel-time estimates, the optimizer, and both demos above end to end.
+31 tests cover time parsing, the JSON shared with the backend, the connection to it, and what the map and the plan card show. The tests of the planner itself are in the backend (see [Tests](#tests)).
 
 ### Demo tips
 
-- **Stick to known places.** The app uses a built-in list of Toronto locations: Yonge, Jarvis, No Frills, Loblaws, Metro, Donlands, Danforth, Bloor, and "home". Any other place is placed downtown, so its map position and travel times will be wrong.
+- **Use places that can be found.** TTC stations, intersections with a TTC stop, and places in OpenStreetMap work. Some addresses are missing there: 285 Yonge St is, for example. The plan then leaves the place out and says so.
 - **Stick to the supported phrasing.** The text parser understands patterns like "from X at …", "pick up … at X around …", "then X for …", and "home near X by …".
-- **Travel times are estimates.** They come from straight-line distance, with 30% added because real routes are longer and 5 minutes added for transit waits.
-- **Mode preferences aren't applied yet.** "Prefer subway" is parsed but not yet used by the optimizer, so the main plan picks driving.
-- **Stop durations aren't parsed yet.** Every stop defaults to 20 minutes, regardless of "for 20 minutes" in the text.
+- **Driving and walking times are estimates.** They come from the straight-line distance, unless you set an OpenRouteService key.
+- **Stop durations aren't parsed yet.** Every stop gets 20 minutes, whatever the text says. Change it in the stops editor.
 
 ## 🏗️ System Architecture & Design Patterns
 
@@ -259,19 +248,19 @@ npx vitest run lib/__tests__
 ```
 web/components/
 ├── ChatBox.tsx              # Natural language input
-├── StopsEditor.tsx          # Interactive stop management with drag-and-drop
-├── PlanCard.tsx             # Route display with alternative options
-├── MapView.tsx              # Interactive mapping with real-time updates
-├── PreferenceToggles.tsx    # User preference controls with real-time updates
+├── StopsEditor.tsx          # Date and stops
+├── PlanCard.tsx             # The plan, its TTC steps, costs and alternatives
+├── MapView.tsx, PlanMap.tsx # The plan on a map
+├── PreferenceToggles.tsx    # Modes, car or ride service, transfers and cost
 ├── TelemetryDemo.tsx        # Telemetry dashboard with data visualization
-└── PersonalizationPanel.tsx # Personalization settings with privacy controls
+└── PersonalizationPanel.tsx # Statistics of your choices (not used for planning)
 ```
 
 ### **API Architecture & Serverless Functions**
 ```
 web/app/api/
 ├── parse/route.ts       # Rule-based text parsing
-├── plan/route.ts        # Route optimization with multi-modal support
+├── plan/route.ts        # Passes the request on to the .NET backend
 └── explain/route.ts     # Plan explanation from a text template
 ```
 
@@ -279,20 +268,14 @@ web/app/api/
 ```
 web/lib/
 ├── schema.ts            # Type definitions with Zod validation
-├── config.ts            # Feature flags and environment configuration
-├── optimize/            # Route optimization algorithms
-│   ├── greedy.ts        # Greedy algorithm with O(n²) complexity
-│   └── twoOpt.ts        # 2-opt improvement with local search
-├── routing/             # Transportation routing services
-│   └── ors.ts           # OpenRouteService integration with caching
-├── personalization/     # Machine learning personalization system
+├── planMap.ts           # Markers and lines for the map
+├── planFormat.ts        # Durations, costs and the Uber link
+├── personalization/     # Statistics of your choices (not used for planning)
 │   ├── types.ts         # Telemetry and preference type definitions
 │   ├── store.ts         # localStorage management with error handling
 │   ├── model.ts         # Preference weight calculation with Laplace smoothing
 │   ├── prefs.ts         # User preference settings with real-time updates
 │   └── utils.ts         # Utility functions for data processing
-├── geocoding.ts         # Built-in list of Toronto places
-├── scoring.ts           # Preference scoring system with weighted algorithms
 └── parser.ts            # Rule-based parser for the text input
 ```
 
@@ -301,10 +284,10 @@ web/lib/
 server/src/
 ├── Commute.AppHost          # Aspire: starts the compose database, the API, the worker and the website
 ├── Commute.ServiceDefaults  # Telemetry, health checks and HTTP resilience shared by services
-├── Commute.Api              # Health, version, stops, routes and journey endpoints
+├── Commute.Api              # Plan, journey, stops, routes, health and version endpoints
 ├── Commute.Worker           # The import-gtfs and check-realtime commands; no background jobs yet
-├── Commute.Core             # The RAPTOR router and its timetable, GTFS times and walking-time estimates
-└── Commute.Infrastructure   # Database, GTFS import, timetable loading and live feed matching
+├── Commute.Core             # The planner, the RAPTOR router and its timetable, place names and costs
+└── Commute.Infrastructure   # Database, GTFS import, timetable loading, Nominatim and OpenRouteService
 ```
 
 ### **Design Patterns & Principles**
@@ -312,16 +295,15 @@ server/src/
 - **Dependency Injection**: Modular architecture with clean interfaces
 - **Error Boundary Pattern**: Comprehensive error handling with graceful degradation
 - **Observer Pattern**: Real-time updates with React state management
-- **Strategy Pattern**: Pluggable routing providers and optimization algorithms
+- **Strategy Pattern**: Street routing with OpenRouteService or estimates, and replaceable place search
 - **Factory Pattern**: Dynamic component creation based on route types
 - **Singleton Pattern**: Centralized configuration and state management
 
 ## 🧪 Comprehensive Testing & Quality Assurance
 
 ### **Test Coverage & Framework**
-- **Vitest Testing Framework** - Modern, fast unit testing with 95%+ code coverage
+- **Vitest** for the website, **xUnit** and Testcontainers for the backend
 - **TypeScript Testing** - Full type safety in test environments
-- **Comprehensive Test Suite** - 6 dedicated test files covering all major components
 
 ### **Test Categories**
 ```bash
@@ -335,30 +317,28 @@ npm run test:watch
 
 # Run specific test suites
 npm test lib/personalization    # Personalization system tests
-npm test lib/optimize          # Route optimization algorithm tests
+npm test lib/__tests__          # Parser, contract, backend connection, map and formatting
 ```
 
 ### **Test Coverage Areas**
-- **Route Optimization Algorithms** - Greedy and 2-opt algorithm validation
+- **Trip planner and transit router** - In the backend, including comparisons with trying every order or every trip
 - **Personalization System** - Telemetry collection, preference learning, and statistics
 - **Utility Functions** - Distance calculations, mode detection, and data processing
 - **Store Management** - LocalStorage operations and error handling
 - **Model Calculations** - Laplace smoothing and weight computation
-- **Preference Scoring** - Multi-criteria decision making validation
 
 ### **Quality Metrics**
-- **95%+ Code Coverage** - Comprehensive testing of all critical paths
 - **Type Safety** - 100% TypeScript coverage with strict mode
 - **Error Handling** - Robust testing of edge cases and failure scenarios
 - **Performance Testing** - Algorithm efficiency and optimization validation
 
 ## 🧠 Personalization System
 
-The Micro-Commute Optimizer includes a sophisticated personalization system that learns from your usage patterns and adapts route planning to your preferences.
+**It does not change your plans yet.** The website counts your choices in the browser and can calculate weights from them, but the planner only uses the settings under Preferences.
 
 ### **Telemetry Collection**
 
-The system automatically collects anonymous usage data to learn your preferences:
+The website keeps these in your browser:
 
 - **Plan Selections**: Records when you choose specific routes
 - **Mode Overrides**: Tracks when you change transportation modes
@@ -367,58 +347,37 @@ The system automatically collects anonymous usage data to learn your preferences
 
 ### **Preference Learning**
 
-The personalization model uses advanced techniques to learn your preferences:
+`lib/personalization/model.ts` turns the counts into a weight for each mode, which nothing uses yet:
 
 - **Laplace Smoothing**: Prevents overfitting with small datasets
 - **Distance Bucketing**: Separates preferences by trip distance (<1km, 1-2km, 2-5km, 5km+)
-- **Mode Weighting**: Applies learned preferences to route scoring
-- **Real-time Adaptation**: Preferences affect planning immediately
 
 ### **User Controls**
 
 You have full control over personalization:
 
-- **Short Walk Toggle**: Prefer walking for trips under 2km
+- **Short Walk Toggle**: Saved, but not used for planning yet
 - **Telemetry Dashboard**: View collected data and statistics
 - **Data Management**: Clear personalization data anytime
 - **Privacy Settings**: All data stays in your browser
 
-### **How It Works**
-
-1. **Data Collection**: System records your route choices and mode preferences
-2. **Pattern Analysis**: Identifies preferences by distance and context
-3. **Weight Calculation**: Computes personalized mode weights using Laplace smoothing
-4. **Route Bias**: Applies learned preferences to route planning algorithm
-5. **Continuous Learning**: System improves with each interaction
-
-### **Example Personalization**
-
-```typescript
-// After using the app for a week, the system learns:
-// - You prefer walking for trips < 1km (weight: 1.2)
-// - You prefer transit for trips 2-5km (weight: 1.15)
-// - You avoid driving for short trips (weight: 0.85)
-
-// These weights automatically bias route planning:
-const weights = computeModeWeights(800) // 800m trip
-// Returns: { walk: 1.2, transit: 0.9, drive: 0.85 }
-```
-
 ### **Privacy & Security**
 
-- **Local Storage Only**: No data leaves your browser
+- **Local Storage Only**: These statistics stay in your browser. The places in your plans are a different matter: see [where your addresses go](#planning-several-stops)
 - **No Tracking**: No external analytics or tracking
 - **User Control**: You can clear data anytime
 - **Transparent**: View all collected data in the dashboard
 
 ## 🚀 Deployment
 
-### **Vercel (Recommended)**
+There is no setup for hosting the backend yet. A website deployed without it can read your text, but can't plan trips. Once the backend runs somewhere, set `BACKEND_URL` to its address.
+
+### **Vercel (website only)**
 1. Connect your GitHub repository to Vercel
 2. Set the root directory to `web`
 3. Deploy automatically on push to main branch
 
-### **Manual Deployment**
+### **Manual Deployment (website only)**
 ```bash
 cd web
 npm run build
@@ -438,16 +397,11 @@ We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.
 
 ## 📊 Performance & Optimization Achievements
 
-### **Algorithm Performance**
-- **Route Generation**: < 2 seconds for complex multi-stop urban routes
-- **Greedy Algorithm**: O(n²) complexity with optimized nearest-neighbor selection
-- **2-Opt Improvement**: Local search optimization with early termination
-- **Travel Time Matrix**: Intelligent caching reduces API calls by 70%
-
-### **API & Network Optimization**
-- **Route Calculation**: Parallel API calls for multiple transportation modes
-- **Error Handling**: Graceful degradation with cached fallback data
-- **Rate Limiting**: Intelligent request batching and throttling
+### **Planner**
+Measured on the real TTC timetable ([details](docs/performance.md)), not counting address searches:
+- **3 stops**: about 12 ms
+- **10 stops**: about 0.8 s
+- **15 stops** (the most): about 4 s
 
 ### **Frontend Performance**
 - **Bundle Size**: < 500KB gzipped with code splitting
@@ -455,109 +409,45 @@ We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.
 - **Component Rendering**: React.memo optimization for expensive calculations
 - **Memory Management**: Efficient cleanup and garbage collection
 
-### **Machine Learning Performance**
-- **Personalization**: < 50ms for real-time weight calculation
-- **Telemetry Collection**: < 10ms for data collection and storage
-- **Preference Learning**: < 100ms for statistical analysis and pattern recognition
-- **Memory Usage**: < 1MB for complete personalization data storage
-
-### **Scalability Metrics**
-- **Concurrent Users**: Supports 1000+ simultaneous route calculations
-- **Data Storage**: Efficient localStorage usage with automatic cleanup
-- **API Resilience**: 99.9% uptime with multi-provider redundancy
-- **Mobile Performance**: Optimized for low-end devices with 60fps animations
-
 ## 🔧 Configuration
 
 ### **Environment Variables**
 
-All optional. To set them, copy `web/.env.example` to `web/.env.local`. They only affect the OpenRouteService client, which the planner does not use yet.
+All optional.
 
-```bash
-ORS_API_KEY=your_openrouteservice_key
-ROUTING_PROVIDER=ors
-AVOID_HIGHWAYS=false
-```
+| Variable | Where | What it does |
+|---|---|---|
+| `ORS_API_KEY` | An environment variable of the API. With Docker, put it in `.env` in the repo root | Walking and driving times from OpenRouteService |
+| `BACKEND_URL` | `web/.env.local` | Where the website finds the backend with `npm run dev`. Default: `http://127.0.0.1:8080` |
 
 ### **Customization Options**
 - Transportation mode preferences
-- Optimization algorithm parameters
-- UI theme and styling
-- API provider selection
-
-### **Personalization API**
-
-The personalization system provides a clean API for developers:
-
-```typescript
-import { 
-  computeModeWeights, 
-  getShortWalkPreference, 
-  setShortWalkPreference,
-  getPrefStats,
-  clearPersonalization 
-} from './lib/personalization'
-
-// Get personalized mode weights for a distance
-const weights = computeModeWeights(1500) // 1.5km trip
-// Returns: { walk: 1.1, transit: 0.95, drive: 0.95 }
-
-// Manage user preferences
-setShortWalkPreference(true)
-const prefersWalking = getShortWalkPreference()
-
-// Access telemetry data
-const stats = getPrefStats()
-console.log('Total walk selections:', stats.totals.walk)
-
-// Clear all personalization data
-clearPersonalization()
-```
-
-### **Feature Flags**
-
-Control personalization features via configuration:
-
-```typescript
-// web/lib/config.ts
-export const PERSONALIZATION_ENABLED = true
-export const TELEMETRY_ENABLED = true
-export const DEBUG_MODE = process.env.NODE_ENV === 'development'
-```
+- Fares, parking, traffic and ride prices, in the `Planner` section of the backend's configuration
 
 ## 🏆 Technical Achievements & Accomplishments
 
 ### **Algorithm & Optimization Achievements** ✅
-- [x] **Advanced Route Optimization**: Implemented greedy algorithm with 2-opt improvement for superior route solutions
-- [x] **Multi-Modal Transportation**: Seamless integration of driving, transit, and walking with intelligent mode selection
-- [x] **Travel Time Matrix**: Efficient distance calculations with 70% reduction in API calls through intelligent caching
-- [x] **Preference Scoring System**: Multi-criteria decision making with weighted algorithms for optimal route selection
-
-### **Machine Learning Achievements** ✅
-- [x] **Telemetry-Based Learning**: Privacy-first personalization system that learns user preferences over time
-- [x] **Laplace Smoothing**: Statistical technique implementation for ML preference inference with small datasets
-- [x] **Distance-Based Bucketing**: Sophisticated preference learning by trip distance with 4-tier classification
-- [x] **Real-time Adaptation**: Immediate preference application with <50ms weight calculation performance
+- [x] **Multi-Stop Planner**: Greedy construction and 2-opt over a day that depends on the time of every departure
+- [x] **Transit Router**: RAPTOR on the real TTC timetable, checked against trying every possible trip
+- [x] **Multi-Modal Transportation**: TTC, walking, your own car or a ride service, with costs
 
 ### **Full-Stack Development Achievements** ✅
 - [x] **Next.js 14 App Router**: Latest React framework implementation with server-side rendering
 - [x] **TypeScript Excellence**: 100% type-safe codebase with strict typing and zero runtime errors
-- [x] **Comprehensive Testing**: 95%+ code coverage with 6 dedicated test files covering all major components
 - [x] **Performance Optimization**: <500KB bundle size with code splitting and lazy loading
 
 ### **API Integration & Architecture Achievements** ✅
-- [x] **Serverless Architecture**: Next.js API routes with edge runtime optimization
+- [x] **Shared Contract**: The website and the backend test the same JSON files
 
 ### **User Experience & Privacy Achievements** ✅
 - [x] **Privacy-First Design**: All personalization data stored locally with no external tracking
-- [x] **Interactive UI**: Drag-and-drop stop editing with real-time validation and feedback
 - [x] **Mobile-First Design**: Responsive design optimized for all device sizes with 60fps animations
 - [x] **Error Resilience**: Graceful degradation with comprehensive error handling and user feedback
 
 ## 📈 Future Roadmap & Enhancements
 
 ### **Planned Technical Improvements** 🚀
-- [ ] **Real-time Transit Data**: Integration with GTFS feeds for live transit information
+- [ ] **Real-time Transit Data**: Live TTC delays and vehicle positions
 - [ ] **Advanced ML Models**: Neural network implementation for more sophisticated preference learning
 - [ ] **Mobile App**: React Native implementation with offline capabilities
 - [ ] **Service Worker**: Offline functionality with intelligent caching and sync
@@ -573,7 +463,9 @@ export const DEBUG_MODE = process.env.NODE_ENV === 'development'
 ## 🐛 Known Issues
 
 - Geocoding accuracy depends on location name specificity
-- The planner doesn't use the transit router yet, so its transit times are straight-line estimates
+- TTC times are scheduled, not live, and the imported timetable has to be replaced when it ends
+- "Avoid Highways" isn't supported yet; the plan says so when you drive
+- The plan summary is a fixed text, and doesn't take missed deadlines into account
 - Mobile map performance can be improved with WebGL rendering
 
 ## 📄 License

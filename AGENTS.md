@@ -2,7 +2,7 @@
 
 Guidance for AI coding sessions working in this repo. Read all of it before changing anything. If what you find in the code contradicts this file, trust the code, fix this file in the same session, and say so in your summary.
 
-Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-13 at the end of phase 4a (the planner's backend). File paths under `app/`, `components/`, `lib/` and `types/` are relative to `web/`.
+Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-13 at the end of phase 4b (the website on the new planner). File paths under `app/`, `components/` and `lib/` are relative to `web/`.
 
 ---
 
@@ -11,7 +11,7 @@ Last full audit: 2026-12-11, at commit `d6c9550`. Updated 2026-12-13 at the end 
 Turn this hackathon prototype ("Micro-Commute Optimizer") into a **real-time, transit-aware, multi-stop trip planner for Toronto**.
 
 - **Frontend:** the existing Next.js 14 + TypeScript app stays as the UI, in `web/`.
-- **Backend (new):** a C# / .NET 10 service under `server/` becomes the core (GTFS import, transit router and planner done, not used by the frontend yet):
+- **Backend (new):** a C# / .NET 10 service under `server/` becomes the core (GTFS import, transit router and planner done):
   - GTFS static ingestion (TTC) into PostgreSQL + PostGIS
   - a RAPTOR transit router
   - the multi-stop trip optimizer (greedy construction + 2-opt improvement)
@@ -31,22 +31,16 @@ The product question it answers: *"Given my stops, time windows and deadline tod
 web/                         Next.js app
   app/page.tsx               single-page UI (client component)
   app/api/parse/route.ts     POST {text} -> {constraints}      (regex parser)
-  app/api/plan/route.ts      POST {constraints} -> PlanWithAlternatives
+  app/api/plan/route.ts      POST {constraints} -> PlanWithAlternatives (passed on to BACKEND_URL)
   app/api/explain/route.ts   POST {plan, constraints} -> {explanation} (template text)
-  components/                ChatBox, StopsEditor, PreferenceToggles, PlanCard, MapView,
-                             TelemetryDemo, PersonalizationPanel
+  components/                ChatBox, StopsEditor, PreferenceToggles, PlanCard, MapView (loads PlanMap,
+                             the Leaflet part, in the browser only), TelemetryDemo, PersonalizationPanel
   lib/schema.ts              zod schemas = THE API CONTRACT (see section 4)
-  lib/optimize/plan.ts       planRoute(): geocode -> straight-line matrix -> greedy x3
-  lib/optimize/greedy.ts     greedyOptimize()
-  lib/optimize/twoOpt.ts     twoOptImprovement() (broken, never called; see 2.3)
-  lib/optimize/matrix.ts     haversine travel-time estimates
-  lib/geocoding.ts           hardcoded Toronto keyword lookup (no network)
-  lib/routing/{index,ors}.ts RoutingProvider impl (not used by the planner)
+  lib/planMap.ts             markers and lines of a plan
+  lib/planFormat.ts          durations, costs, dates and the "Open in Uber" link
   lib/parser.ts              rule-based text parser
-  lib/scoring.ts             personalization hook + PreferenceScorer
-  lib/personalization/       localStorage telemetry + Laplace-smoothed mode weights
-  lib/__tests__/             core tests (parse, plan, optimize)
-  types/planner.d.ts         RoutingProvider, PreferenceWeights, etc.
+  lib/personalization/       localStorage telemetry + Laplace-smoothed mode weights (the weights are unused)
+  lib/__tests__/             tests of the parser, contract, plan proxy, map and formatting
 server/                      .NET 10 solution (see 3.1)
 docker-compose.yml           db, api, worker, web without Aspire
 docs/data-sources.md         which TTC feeds match each other, and their quirks
@@ -63,7 +57,8 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 - `GET /api/transit/route?fromLat&fromLon&toLat&toLon&departAt`: journeys by transit from the published timetable, as a bare array, fastest first. `departAt` is Toronto local time without an offset. Returns 400 for bad input or a date outside the feed, 503 while no timetable is loaded, and `[]` when there is no journey.
 - The worker's `import-gtfs` command loads a feed into the `gtfs` schema and computes `footpaths` (stop pairs within 400 m). The `check-realtime` command measures how well live IDs match a static feed.
 - `POST /api/plan`: the multi-stop planner, with the contract of section 4. Bad input is a 400; anything that doesn't work out in the plan is a note in a 200. It works without a feed, a database or the internet, with estimates and notes.
-- The worker runs no background jobs. **The frontend doesn't call the backend yet** (phase 4b): all planning on the website still happens in the Next.js route handlers.
+- The worker runs no background jobs.
+- The website only calls `POST /api/plan`, through its own `/api/plan`. Parsing and the summary text are still in Next.js.
 
 **How the import works:** everything is one transaction: COPY, reference checks, footpaths, delete the old feed's rows, activate the new feed. Every `gtfs` table has `feed_id` first in its key, and only the active feed (`feeds.is_active`) has rows. There are no foreign keys; the importer checks references. Real merged feed, 2026-12-12: 3,339,833 stop times, 104,068 trips, 100,886 footpaths, in 29–48 s including the download.
 
@@ -91,58 +86,39 @@ The git repo root is this folder (`Micro-travel-Optimizer/`). The parent folder 
 
 ### 2.2 What actually happens when you click "Plan My Day"
 
-1. `/api/parse` runs the regex parser in `lib/parser.ts` (`parseConstraints`). It **does not call any LLM.** It understands only a narrow set of phrasings ("from X at …", "pick up … at X around …", "then X for …", "home near X by …"). Every stop gets `service_min: 20`; "for N minutes" is not parsed.
-2. `/api/plan` calls `planRoute()` in `lib/optimize/plan.ts`:
-   - Geocodes each stop with `GeocodingService`, which matches keywords from a hardcoded Toronto list. **Any unknown place is silently placed in downtown Toronto (43.6532, -79.3832).**
-   - Builds a travel-time matrix from straight-line distance (`matrix.ts`): distance × 1.3 detour factor ÷ speed (drive 30 km/h, walk 5 km/h, **transit 20 km/h + 5 min wait**). **There is no real transit data anywhere.**
-   - Runs `greedyOptimize` three times: the main plan, a "faster" plan (all legs forced to drive) and a "cheaper" plan (all legs forced to transit).
-   - **2-opt is never called.**
-3. `/api/explain` returns a fixed template string (`generateFallbackExplanation`). No LLM is involved.
-4. `MapView` **geocodes every stop again in the browser** with the same keyword list. It draws straight lines between markers in *input* order, then adds any plan stops not already shown. The line does not follow the optimized order and does not use the coordinates the planner used.
+1. `/api/parse` runs the regex parser in `lib/parser.ts` (`parseConstraints`). It **does not call any LLM.** It understands only a narrow set of phrasings ("from X at …", "pick up … at X around …", "then X for …", "home near X by …"). Every stop gets `service_min: 20`; "for N minutes" is not parsed. The date and the choice of car aren't in the text, so the page keeps them when you parse again.
+2. `/api/plan` passes the request on to the backend's `/api/plan` (2.1). The backend's 400 messages are shown as they are; if it can't be reached, crashes or takes over 60 s, the website shows its own message (502 or 504) and logs the cause.
+3. `/api/explain` returns a fixed template string (`generateFallbackExplanation`). No LLM is involved. It doesn't look at the alternatives, and says the plan finishes by the deadline even when it doesn't.
+4. `MapView` draws only what is in the plan: numbered markers in plan order, TTC rides along their `geometry` in the route's colour, and walking, driving and estimated transit as dashed straight lines. It never looks up a place.
+5. `PlanCard` shows costs, TTC steps, "Estimated" labels and, for ride services, "Open in Uber". That link is undocumented: `https://m.uber.com/looking` with `pickup` and `drop[0]` as JSON with `latitude` and `longitude`. On 2026-12-13 it worked without an account or client ID, and Uber ignored any name sent with it. The documented `m.uber.com/ul` link lost both places in a desktop browser.
 
-> Note: an earlier description of this repo said `/api/plan` returns hardcoded 30/20-minute legs (`createFallbackPlan`, `createFasterPlan`) and that `buildTravelMatrix` was never called. That was true before commit `d6c9550` (2026-12-11), which deleted that code and wired `greedyOptimize` + `buildStraightLineMatrix` into `/api/plan`. The ORS provider in `lib/routing/` is still not used by the planner.
+### 2.3 Known bugs and gaps
 
-### 2.3 Known bugs and gaps (fix as part of the roadmap; don't port them to C#)
-
-The C# planner has none of the bugs under "2-opt", "Greedy", "Times" and "Preferences"; they are still in the website until phase 4b.
-
-- **2-opt is broken.** `twoOptSwap` reverses legs by swapping `from`/`to` and `depart_time`/`arrive_time` without recomputing travel times. That can produce `arrive < depart`. It only compares the sum of leg minutes, which a reversal never changes, so in practice it never applies a swap. It ignores time windows and `is_final`.
-- **Greedy**
-  - `visited` is keyed by `stop.name`, so stops with duplicate names collide.
-  - The matrix is keyed by the `"lat,lon"` string, so stops with identical coordinates collide.
-  - With no `origin`, the first time-windowed stop becomes the start but is not marked visited. It can then be "visited" again with a 0-minute leg.
-  - `currentTime` defaults to 00:00 when `start_after` is missing.
-  - `transferPenalty` is added per transit leg, not per transfer.
-- **Times** are `"HH:MM"` strings with no date or timezone. `formatTime` can emit `"24:10"`. `StopsEditor` writes whatever the user types (e.g. `"2:40 PM"`) back into `arrive_window`, which makes `parseTime` return `NaN`.
-- **Preferences are ignored.** `minimizeTransfers`, `minimizeCost`, `avoidHighways` and `modePriority` are parsed and editable but never read by the optimizer. "Prefer subway" changes nothing; the main plan usually picks driving.
-- **Personalization is a no-op in planning.** `applyPersonalization` runs on the server inside `/api/plan`, where there is no `localStorage`, so the weights are always neutral (1.0). The short-walk toggle and telemetry never affect a plan. `PreferenceScorer.updateFromUserChoice` is never called.
-- **Personalization weights look inverted.** `applyPersonalization` multiplies a leg's score by a *higher* weight for preferred modes, but greedy picks the *lowest* score. It has no effect while the weights are always neutral; fix it before making personalization work.
+- **Personalization is not used for planning**, by the user's decision, and the panel says so. `computeModeWeights` has no callers outside its tests. Its weights are higher for preferred modes, while the planner's scores are better when lower.
 - **Short-walk preference needs telemetry.** `computeModeWeights` returns neutral weights early when there is no telemetry, before it applies the short-walk preference. The test for it is marked `it.fails` in `model-shortwalk.test.ts`; turn it back into `it` when you fix this.
-- **Log noise:** `getPrefStats` in `store.ts` has no `typeof window` guard, so every `/api/plan` request logs `localStorage is not defined` many times on the server. The result is still correct (neutral weights).
+- **Logging:** `lib/parser.ts` logs the user's whole text and the parsed stops, places included, to the web server's console. Phase 7 replaces it; remove the logging before any deployment.
+- **Can't be edited on the page:** the start, the start time and the deadline. Change the text and parse it again, which discards edits to the stops.
 - **Vulnerable npm packages:** `npm audit` reports known issues, including a critical one in `next` 14.0.0 (a fix is available within 14.2.x). Not addressed yet; do it before any deployment.
 - **Old token in git history:** early commits contain a `REPLICATE_API_TOKEN`. The user confirmed on 2026-12-12 that it has expired, so history was left as is. Replicate is no longer used.
 
-### 2.4 Test baseline (2026-12-13, end of phase 4a)
+### 2.4 Test baseline (2026-12-13, end of phase 4b)
 
-- **`web/`:** only the contract in `lib/schema.ts` changed, with 4 new tests for it. `npx tsc --noEmit` and `npm run lint` are clean. `npm test`: **68/68 pass**, counting one `it.fails` test that documents the short-walk bug in 2.3.
-- **`server/`:** `dotnet build` has 0 warnings. **270/270 tests pass**, run in the Linux SDK container because Smart App Control can block them on Windows (see 2.6).
+- **`web/`:** `npx tsc --noEmit` and `npm run lint` are clean, and `next build` works. `npm test`: **67/67 pass**, counting one `it.fails` test that documents the short-walk bug in 2.3. The components have no tests of their own.
+- **In a browser:** headless Chrome against `docker compose`, with no API keys and the real timetable: the README demos, a ride service, a missed deadline, an unknown address, bad input, typing partial times, a dark theme, a 390 px wide screen, and stopping and restarting the API.
+- **`server/`:** `dotnet build` has 0 warnings. **270/270 tests passed** at the end of phase 4a, run in the Linux SDK container because Smart App Control can block them on Windows (see 2.6). Phase 4b only added `BACKEND_URL` to the AppHost, which builds.
 - **Real TTC feed:** `verify` matched on all 3,464 journeys of 2,000 searches. Of 150 random trips, all 100 transit legs of `/api/plan` were also in `/api/transit/route`, and the lines of their 263 rides ended at most 87 m from the stops.
 - **Speed:** a plan with 3 stops takes about 12 ms, and one with 10 stops 0.8 s ([docs/performance.md](docs/performance.md)).
-- **`docker compose`** was checked with the database and API, including real Nominatim searches.
 - **Not checked:** OpenRouteService with a real key (tests use made-up answers), and `calendar_dates` exceptions on real data, because the TTC feed has none.
 - **Aspire** has not been run since phase 2. Then it started the compose database, the API (serving the imported feed) and the website. Smart App Control blocked the worker, and on an earlier run the API too.
-- **The GitHub Actions workflow** passed (both jobs) for phases 1, 2 and 3. Phase 4a has not been pushed.
+- **The GitHub Actions workflow** passed (both jobs) for phases 1, 2 and 3. Phases 4a and 4b have not been pushed.
 
 ### 2.5 README accuracy
 
-Much of `README.md` is not true today:
+These parts of `README.md` are still exaggerated or untrue. The rest was corrected in phase 4b, and phase 8 does the full rewrite:
 
-- "Production Ready" badge, "95%+ code coverage", "1000+ concurrent users", "70% fewer API calls via caching"
-- drag-and-drop editing, edge runtime
-- `CONTRIBUTING.md` and `LICENSE` (neither file exists)
-- personalization that "affects planning immediately"
-
-The **"🚀 Running locally" and "🎬 Demo" sections are accurate.** Phase 1 also removed the Mapbox, setup-script and environment-variable claims. See the rule in section 5: the rest must be brought in line with reality, and phase 8 does the full rewrite.
+- `CONTRIBUTING.md` and `LICENSE` (neither file exists), and the support links, which point to a placeholder account
+- the frontend performance numbers (bundle size, `React.memo`, 60 fps) and "zero runtime errors", which nobody has measured
+- the list of design patterns
 
 ### 2.6 Dev machine notes (as of 2026-12-12)
 
@@ -207,7 +183,8 @@ contracts/fixtures/            shared request/response JSON used by BOTH vitest 
 
 ### 3.2 Frontend ↔ backend wiring
 
-- Move one endpoint at a time. When the backend serves an endpoint, replace the body of the matching `app/api/*/route.ts` with a thin proxy to `process.env.BACKEND_URL`. Keep the TS implementation only until the C# port passes the ported tests, then delete it in the same PR as the proxy switch. This keeps REST same-origin and avoids CORS.
+- `/api/plan` was moved in phase 4b; `/api/parse` and `/api/explain` follow in phase 7.
+- Move one endpoint at a time. When the backend serves an endpoint, replace the body of the matching `app/api/*/route.ts` with a thin proxy to `process.env.BACKEND_URL`, like `app/api/plan/route.ts`. Compose and the AppHost set it; the default is the API of compose, `http://127.0.0.1:8080`. Keep the TS implementation only until the C# port passes the ported tests, then delete it in the same PR as the proxy switch. This keeps REST same-origin and avoids CORS.
 - SignalR connects from the browser directly to the backend (`NEXT_PUBLIC_BACKEND_URL`). The backend allows only the configured frontend origin.
 - Map markers and polylines must come from **coordinates and geometry returned by the backend**, never from geocoding again in the browser.
 
@@ -275,7 +252,7 @@ Changing the contract:
 ### Commits
 
 - **Small, focused commits**, one logical change each, with a conventional prefix (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`). The build and tests must pass at every commit.
-- **Commit and push only when the user asks.** Don't commit straight to `main`. Phase 1 is on `phase-1-scaffold` (from `heavy-updates`); phase 2 is on `phase-2-gtfs-import`, on top of it; phase 3 is on `phase-3-raptor`, on top of that; phase 4a is on `phase-4a-planner`, on top of that.
+- **Commit and push only when the user asks.** Don't commit straight to `main`. Phase 1 is on `phase-1-scaffold` (from `heavy-updates`); phase 2 is on `phase-2-gtfs-import`, on top of it; phase 3 is on `phase-3-raptor`, on top of that; phase 4a is on `phase-4a-planner`, on top of that; phase 4b is on `phase-4b-web`, on top of that.
 
 ---
 
@@ -288,7 +265,7 @@ docker compose up --build                         # web :3000, API :8080 (no .NE
 
 # Frontend (from web/)
 npm install
-npm run dev                        # http://localhost:3000
+npm run dev                        # http://localhost:3000; planning needs the API: docker compose up -d api
 npx tsc --noEmit
 npm test                           # everything, once (npm run test:watch to watch)
 npm run lint
@@ -338,15 +315,11 @@ Do phases in order. Each phase ends with a green build and tests, an updated sec
 - **Decided by the user:** an optional `date`, blank for today. Driving is your own car by default, or a ride service with our own price estimate (no live Uber or Lyft prices). Personalization stays out of planning. Nominatim gets the GitHub repo URL as contact.
 - **Not in it:** live delays, avoiding highways (a note says so), a minimum time for changing vehicles, and leaving later to avoid waiting at a stop.
 
-### Phase 4b: Website on the new planner
+### Phase 4b: Website on the new planner (done 2026-12-13)
 
-- **Proxy:** `app/api/plan/route.ts` forwards to `BACKEND_URL` (compose and the AppHost set it), and shows the backend's error messages.
-- **Map:** `MapView` uses only the plan's coordinates and ride lines, in plan order.
-- **Plan card and settings:** costs, steps, an "Open in Uber" link for ride service legs, a date picker, and the choice of car.
-- **`StopsEditor`:** real time inputs. Typing a partial time crashes it today, and 0 service minutes shows as 10.
-- **Delete:** `lib/optimize/`, `lib/routing/`, `lib/scoring.ts`, `lib/geocoding.ts`, `types/planner.d.ts` and their tests. The parser stays until phase 7.
-- **README:** demos with real output. 285 Yonge St isn't in OpenStreetMap, so the demo has to start somewhere else, such as Yonge and Dundas.
-- **Done when:** the README demo gives real TTC legs on the website with zero API keys, and the alternatives differ for real reasons.
+- **Delivered:** the proxy, the map from plan data, costs, TTC steps and "Open in Uber" on the plan card, the date, the choice of car, real time inputs, and README demos with real output (2.2).
+- **Deleted:** the TypeScript planner, geocoder, OpenRouteService client, scoring and feature flags, with their tests. The parser stays until phase 7.
+- **Not in it:** the summary text (2.2), which phase 7 replaces.
 
 ### Phase 5: Realtime ingestion
 
@@ -374,7 +347,7 @@ Do phases in order. Each phase ends with a green build and tests, an updated sec
 
 ### Phase 8: Polish + deploy
 
-- **Dependencies:** upgrade the vulnerable npm packages (2.3) and remove dead code (`lib/routing/`, `lib/geocoding.ts` once unused).
+- **Dependencies:** upgrade the vulnerable npm packages (2.3).
 - **Containers:** production-ready images and configuration (compose is for local development only).
 - **Operations:** structured logging and rate limiting on public endpoints.
 - **README:** a full rewrite that describes only what exists, with setup for zero keys.
