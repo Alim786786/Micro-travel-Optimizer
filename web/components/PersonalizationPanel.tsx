@@ -93,7 +93,7 @@ export default function PersonalizationPanel() {
             </div>
             <h3 className="text-lg font-semibold text-gray-800 mb-2">No Personalization Data</h3>
             <p className="text-gray-600 mb-4">
-              Start using the app to generate plans and we'll learn your preferences over time.
+              Start using the app to generate plans and we&apos;ll learn your preferences over time.
             </p>
           </div>
         </div>

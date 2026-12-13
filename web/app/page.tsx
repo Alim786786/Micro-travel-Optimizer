@@ -96,7 +96,7 @@ export default function Home() {
               </h1>
             </div>
             <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-              Tell us about your day and we'll optimize your route with AI-powered planning
+              Tell us about your day and we&apos;ll optimize your route with AI-powered planning
             </p>
           </div>
         </div>
